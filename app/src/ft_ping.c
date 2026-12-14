@@ -3,6 +3,7 @@
 #include "protocols/ft_ip.h"
 
 #include <arpa/inet.h>
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -69,9 +70,7 @@ int create_socket(FT_PING *s_ping) {
     if (!s_ping->s_settings._root) {
         sockfd = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, IPPROTO_ICMP);
         if (sockfd < 0) {
-#ifdef DEBUG
-            perror("socket");
-#endif
+            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
             return -1;
         }
 
@@ -79,9 +78,15 @@ int create_socket(FT_PING *s_ping) {
             if (setsockopt(sockfd, IPPROTO_IP, IP_TOS,
                            &s_ping->s_packet_settings._tos,
                            sizeof(s_ping->s_packet_settings._tos)) == -1) {
-#ifdef DEBUG
-                perror("setsockopt");
-#endif
+                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+                close(sockfd);
+                return -1;
+            }
+
+            bool rcv_tos = true;
+            if (setsockopt(sockfd, IPPROTO_IP, IP_RECVTOS, &rcv_tos,
+                           sizeof(rcv_tos)) == -1) {
+                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
                 close(sockfd);
                 return -1;
             }
@@ -90,9 +95,14 @@ int create_socket(FT_PING *s_ping) {
             if (setsockopt(sockfd, IPPROTO_IP, IP_TTL,
                            &s_ping->s_packet_settings._ttl,
                            sizeof(s_ping->s_packet_settings._ttl)) == -1) {
-#ifdef DEBUG
-                perror("setsockopt");
-#endif
+                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+                close(sockfd);
+                return -1;
+            }
+            bool recv_ttl = true;
+            if (setsockopt(sockfd, IPPROTO_IP, IP_RECVTTL, &recv_ttl,
+                           sizeof(recv_ttl)) == -1) {
+                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
                 close(sockfd);
                 return -1;
             }
@@ -105,13 +115,13 @@ int create_socket(FT_PING *s_ping) {
 
         if (setsockopt(sockfd, IPPROTO_IP, IP_OPTIONS, opt,
                        (socklen_t)opt_len) == -1) {
-            perror("setsockopt IP_OPTIONS");
+            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
             return -1;
         }
         int one = 1;
         if (setsockopt(sockfd, IPPROTO_IP, IP_RECVOPTS, &one, sizeof(one)) ==
             -1) {
-            perror("setsockopt IP_RECVOPTS");
+            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
             return -1;
         }
         return sockfd;
@@ -120,25 +130,19 @@ int create_socket(FT_PING *s_ping) {
         sockfd = socket(AF_INET, SOCK_RAW | SOCK_NONBLOCK, IPPROTO_ICMP);
 
         if (sockfd < 0) {
-#ifdef DEBUG
-            perror("socket");
-#endif
+            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
             return -1;
         }
 
         // Drop privileges to root user to avoid security issues
         if (setgid(0) == -1 || setuid(0) == -1) {
-#ifdef DEBUG
-            perror("setgid/setuid");
-#endif
+            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
             close(sockfd);
             return -1;
         }
         if (setsockopt(sockfd, IPPROTO_IP, IP_HDRINCL, &(int){1},
                        sizeof(int)) == -1) {
-#ifdef DEBUG
-            perror("setsockopt");
-#endif
+            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
             close(sockfd);
             return -1;
         }
@@ -152,7 +156,7 @@ int create_target_packet(FT_PING *s_ping) {
         s_ping->_ip_header = s_ping->_packet;
         s_ping->_icmp_header = s_ping->s_settings._route
                                    ? s_ping->_packet + IP_MAX_HDR_LEN
-                                   : s_ping->_packet + IP_HDR_LEN;
+                                   : s_ping->_packet + IP_MIN_HDR_LEN;
     } else {
         s_ping->_ip_header = NULL;
         s_ping->_icmp_header = s_ping->_packet;
@@ -177,6 +181,7 @@ int create_target_packet(FT_PING *s_ping) {
 
         if (inet_pton(AF_INET, s_ping->s_current_target->_target_ip, &dest) !=
             1) {
+            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
             return -1;
         }
         if (s_ping->s_settings._route) {
@@ -214,10 +219,8 @@ int send_packet(int sockfd, FT_PING *s_ping) {
 
     ssize_t n = sendto(sockfd, s_ping->_packet, total_len, 0,
                        (struct sockaddr *)&t->s_dest, sizeof(t->s_dest));
-    if (n == -1) {
-#ifdef DEBUG
-        perror("sendto");
-#endif
+    if (n < 0) {
+        fprintf(stderr, "ft_ping: %s\n", strerror(errno));
         return -1;
     }
     uint16_t seq = (uint16_t)t->_seq;
@@ -225,3 +228,22 @@ int send_packet(int sockfd, FT_PING *s_ping) {
     return 0;
 }
 
+void print_statistics(FT_PING *s_ping) {
+    if (s_ping == NULL || s_ping->s_current_target == NULL)
+        return;
+
+    TARGET *t = s_ping->s_current_target;
+    STATISTIC *stat = &t->s_statistic;
+
+    fprintf(stdout, "--- %s ping statistics ---\n", t->_target_name);
+    fprintf(
+        stdout, "%zu packets transmitted, %zu received, %.1f%% packet loss\n",
+        stat->_sent, stat->_received,
+        stat->_sent > 0
+            ? ((double)(stat->_sent - stat->_received) / stat->_sent) * 100.0
+            : 0.0);
+    if (stat->_received > 0) {
+        fprintf(stdout, "rtt min/avg/max = %.3f/%.3f/%.3f ms\n", stat->_min_rtt,
+                (stat->_min_rtt + stat->_max_rtt) / 2.0, stat->_max_rtt);
+    }
+}

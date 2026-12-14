@@ -36,17 +36,19 @@ DIRDUP = mkdir -p $(@D)
 
 #####################################################################
 
-INCLUDES = ${SRC_DIR}/ft_ping.h \
-		   ${SRC_DIR}/utils.h \
-		   ${SRC_DIR}/initialization/arguments_parser.h \
-		   ${SRC_DIR}/protocols/ft_icmp.h \
-		   ${SRC_DIR}/protocols/ft_ip.h \
+INCLUDES =	${SRC_DIR}/ft_ping.h \
+		   	${SRC_DIR}/ft_ping_com.h \
+		   	${SRC_DIR}/utils.h \
+		   	${SRC_DIR}/initialization/arguments_parser.h \
+		   	${SRC_DIR}/protocols/ft_icmp.h \
+		   	${SRC_DIR}/protocols/ft_ip.h \
 
-SRC = ${SRC_DIR}/ft_ping.c \
-	  ${SRC_DIR}/utils.c \
-	  ${SRC_DIR}/initialization/arguments_parser.c \
-	  ${SRC_DIR}/protocols/ft_icmp.c \
-	  ${SRC_DIR}/protocols/ft_ip.c \
+SRC =	${SRC_DIR}/ft_ping.c \
+		${SRC_DIR}/ft_ping_com.c \
+	  	${SRC_DIR}/utils.c \
+	  	${SRC_DIR}/initialization/arguments_parser.c \
+	  	${SRC_DIR}/protocols/ft_icmp.c \
+	  	${SRC_DIR}/protocols/ft_ip.c \
 
 ifndef TEST
 SRC += app/main.c
@@ -137,18 +139,30 @@ fcleantest:
 	@$(MAKE) TEST=1 clean
 .PHONY: fcleantest
 
+#####################################################################
+
+build_docker:
+	docker build -t ft_ping .
+.PHONY: build_docker
+
+run_docker:
+	docker run --mount type=bind,src=.,dst=/ft_ping --sysctl net.ipv4.ping_group_range="1000 1000" -it dev:latest bash
+.PHONY: run_docker
+
 help:
 	@echo "Usage: make [target]"
 	@echo ""
 	@echo "Targets:"
-	@echo "  all        Build in optimized release mode (-O2)"
-	@echo "  release    Alias for all"
-	@echo "  debug      Build with debug symbols (dwarf-5, ggdb3)"
-	@echo "  test       Clean rebuild and run tests with coverage"
-	@echo "  clean      Remove build objects"
-	@echo "  fclean     Remove build objects and the $(NAME) binary"
-	@echo "  re         fclean + all"
-	@echo "  cleantest  Clean the test build"
-	@echo "  fcleantest Remove the test archive and binary, then clean"
-	@echo "  help       Show this message"
+	@echo "  all        	Build in optimized release mode (-O2)"
+	@echo "  release    	Alias for all"
+	@echo "  debug      	Build with debug symbols (dwarf-5, ggdb3)"
+	@echo "  test       	Clean rebuild and run tests with coverage"
+	@echo "  clean      	Remove build objects"
+	@echo "  fclean     	Remove build objects and the $(NAME) binary"
+	@echo "  re         	fclean + all"
+	@echo "  cleantest  	Clean the test build"
+	@echo "  fcleantest 	Remove the test archive and binary, then clean"
+	@echo "  build_docker 	Build the docker image"
+	@echo "  run_docker   	Run the docker image"
+	@echo "  help       	Show this message"
 .PHONY: help

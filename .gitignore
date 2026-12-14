@@ -6,3 +6,5 @@ compile_commands.json
 
 .build
 .build_test
+core*
+vgcore*

@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
+extern int help_activated;
 extern struct argp g_argp;
 
 #endif
-

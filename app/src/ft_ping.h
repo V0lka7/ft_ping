@@ -109,4 +109,6 @@ int send_packet(int sockfd, FT_PING *s_ping);
 
 void read_reply(FT_PING *s_ping, int sockfd);
 
+void print_statistics(FT_PING *s_ping);
+
 #endif

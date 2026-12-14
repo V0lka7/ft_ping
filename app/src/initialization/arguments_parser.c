@@ -55,7 +55,7 @@ static void parse_pattern(FT_PING *s_ping, struct argp_state *state, char *arg);
 static int create_target_list(TARGET **head, struct argp_state *state);
 
 static int error;
-static int help_activated = 0;
+int help_activated = 0;
 
 static error_t parse_opt(int key, char *arg, struct argp_state *state) {
     error = 0;

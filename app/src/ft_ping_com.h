@@ -16,13 +16,11 @@ typedef struct REPLY {
     struct timeval sent_tv; // timestamp copied from the payload of the icmp
     // packet (from icmp payload)
     bool has_time;
-    uint8_t route[40]; // raw record-route option (max 40 bytes)
-    size_t route_len;  // 0 if no record-route option, otherwise the length of
-                       // the option
+    uint8_t route[IP_MAX_OPTS_LEN]; // raw record-route option (max 40 bytes)
+    size_t route_len; // 0 if no record-route option, otherwise the length of
+                      // the option
 } REPLY;
 
 int handle_reply(FT_PING *s_ping, int sockfd);
-int handle_root_reply(FT_PING *s_ping, int sockfd);
-int handle_user_reply(FT_PING *s_ping, int sockfd);
 
 #endif
