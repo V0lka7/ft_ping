@@ -68,10 +68,13 @@ int main(int argc, char **argv) {
                               ._ttl = DEFAULT_TTL,
                               ._route = DEFAULT_ROUTE,
                               ._icmp_type = DEFAULT_TYPE,
-                              ._payload_size = DEFAULT_PAYLOAD_SIZE}};
+                              ._payload_size = DEFAULT_PAYLOAD_SIZE,
+                              ._pattern = {0}},
+        .s_targets = NULL,
+        .s_current_target = NULL,
+        ._received = {0},
+    };
 
-    bzero(s_ping.s_packet_settings._pattern,
-          sizeof(s_ping.s_packet_settings._pattern));
     s_ping.s_settings._root = geteuid() == 0;
 
     if (argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, &s_ping) != 0) {
@@ -157,14 +160,15 @@ int main(int argc, char **argv) {
         for (int i = 0; i < nfds; i++) {
             switch (events[i].data.u32) {
 
-            /* Handle signals */
+            /* Handle signals Ctrl-C, Ctrl-\ */
             case FD_SIG: {
                 struct signalfd_siginfo fdsi;
-                ssize_t s = read(fd_list[FD_SIG], &fdsi, sizeof(fdsi));
-                if (s != sizeof(fdsi)) {
+                ssize_t n = read(fd_list[FD_SIG], &fdsi, sizeof(fdsi));
+                if (n != sizeof(fdsi)) { // read error
                     quit(&s_ping, 1, "read");
                 }
                 if (fdsi.ssi_signo == SIGINT || fdsi.ssi_signo == SIGTERM) {
+                    print_statistics(s_ping.s_current_target);
                     v_quit = 0;
                 }
                 break;
@@ -173,8 +177,9 @@ int main(int argc, char **argv) {
             /* Send next packet */
             case FD_TIMER: {
                 uint64_t expirations;
-                if (read(fd_list[FD_TIMER], &expirations,
-                         sizeof(expirations)) == sizeof(expirations))
+                ssize_t n =
+                    read(fd_list[FD_TIMER], &expirations, sizeof(expirations));
+                if (n == sizeof(expirations))
                     send_next_packet(&s_ping);
                 break;
             }
@@ -184,7 +189,10 @@ int main(int argc, char **argv) {
                 break;
             case FD_SOCKET:
                 handle_reply(&s_ping, fd_list[FD_SOCKET]);
-                // break;
+                if (s_ping.s_settings._count != 0 &&
+                    check_all_targets_replied(&s_ping)) {
+                    v_quit = 0;
+                }
                 break;
             case FD_ANSWER_TIMEOUT:
                 /* read() the timerfd, handle the missing reply */
@@ -193,7 +201,6 @@ int main(int argc, char **argv) {
         }
     }
 
-    print_statistics(&s_ping);
     clears_targets(s_ping.s_targets);
     fd_close_all();
 
@@ -201,6 +208,9 @@ int main(int argc, char **argv) {
 }
 
 static void send_next_packet(FT_PING *s_ping) {
+    if (s_ping->s_current_target == NULL)
+        return;
+
     if (s_ping->s_current_target->_init == false) {
         if (ensure_dns_resolution(s_ping) == -1) {
             quit(s_ping, 1, "ensure_dns_resolution");
@@ -211,31 +221,26 @@ static void send_next_packet(FT_PING *s_ping) {
         print_target_header(s_ping);
     }
 
-    printf("debug - sending packet with seq %zu\n",
-           s_ping->s_current_target->_seq);
     if (send_packet(fd_list[FD_SOCKET], s_ping) == -1) {
         quit(s_ping, 1, "send_packet");
     }
 
-    // problem here
+    s_ping->s_current_target->_pending_replies++;
+    s_ping->s_current_target->s_statistic._sent++;
+    s_ping->s_current_target->_seq++;
+
     if (s_ping->s_settings._count != 0) {
         if (s_ping->s_current_target->s_statistic._sent ==
-            s_ping->s_settings._count - 1) {
+            s_ping->s_settings._count) {
             // move to next target
-            print_statistics(s_ping);
-            s_ping->s_current_target = s_ping->s_current_target->_next;
-            if (s_ping->s_current_target == NULL) {
+            // //maybe activate the timeout for the answer if -W is set
+            if (s_ping->s_current_target->_next != NULL) {
+                s_ping->s_current_target = s_ping->s_current_target->_next;
+            } else {
                 // stop the timerfd to prevent further packet sending
                 stop_timerfd(fd_list[FD_TIMER]);
-                v_quit = 0;
             }
-        } else {
-            s_ping->s_current_target->s_statistic._sent++;
-            s_ping->s_current_target->_seq++;
         }
-    } else {
-        s_ping->s_current_target->s_statistic._sent++;
-        s_ping->s_current_target->_seq++;
     }
 }
 
@@ -350,6 +355,7 @@ static void quit(FT_PING *s_ping, int status, const char *str) {
 static void init_target(FT_PING *s_ping) {
     TARGET *target = s_ping->s_targets;
     while (target != NULL) {
+        target->_pending_replies = 0;
         target->_seq = 0;
         target->_init = false;
         target = target->_next;

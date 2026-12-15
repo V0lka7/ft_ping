@@ -66,8 +66,11 @@ typedef struct STATISTIC {
     size_t _sent;
     size_t _received;
     size_t _duplicates;
+    bool _has_rtt;
     double _min_rtt;
     double _max_rtt;
+    double _sum_rtt;
+    double _sum_sq_rtt;
 } STATISTIC;
 
 typedef struct TARGET {
@@ -78,6 +81,8 @@ typedef struct TARGET {
     size_t _seq;
     bool _init;
     bool _route_showed;
+
+    size_t _pending_replies;
 
     STATISTIC s_statistic;
 
@@ -109,6 +114,9 @@ int send_packet(int sockfd, FT_PING *s_ping);
 
 void read_reply(FT_PING *s_ping, int sockfd);
 
-void print_statistics(FT_PING *s_ping);
+void print_statistics(TARGET *target);
+
+TARGET *find_target_by_reply(FT_PING *s_ping, const struct in_addr *addr);
+bool check_all_targets_replied(FT_PING *s_ping);
 
 #endif

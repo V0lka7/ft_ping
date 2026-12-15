@@ -12,9 +12,9 @@ typedef struct REPLY {
     uint16_t seq;    // icmp sequence number (from icmp header)
     uint8_t ttl;     // ip ttl value (from ip header)
     size_t icmp_len; // icmp packet length minus icmp header (from icmp header)
-    struct in_addr from;    // source address (from ip header)
-    struct timeval sent_tv; // timestamp copied from the payload of the icmp
-    // packet (from icmp payload)
+    struct in_addr from; // source address (from ip header)
+    struct timeval
+        sent_tv; // timestamp copied from the payload of the icmp packet
     bool has_time;
     uint8_t route[IP_MAX_OPTS_LEN]; // raw record-route option (max 40 bytes)
     size_t route_len; // 0 if no record-route option, otherwise the length of

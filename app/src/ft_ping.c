@@ -228,22 +228,35 @@ int send_packet(int sockfd, FT_PING *s_ping) {
     return 0;
 }
 
-void print_statistics(FT_PING *s_ping) {
-    if (s_ping == NULL || s_ping->s_current_target == NULL)
+void print_statistics(TARGET *target) {
+    if (target == NULL)
         return;
 
-    TARGET *t = s_ping->s_current_target;
-    STATISTIC *stat = &t->s_statistic;
+    STATISTIC *stat = &target->s_statistic;
 
-    fprintf(stdout, "--- %s ping statistics ---\n", t->_target_name);
+    fprintf(stdout, "--- %s ping statistics ---\n", target->_target_name);
     fprintf(
-        stdout, "%zu packets transmitted, %zu received, %.1f%% packet loss\n",
+        stdout, "%zu packets transmitted, %zu received, %.0f%% packet loss\n",
         stat->_sent, stat->_received,
         stat->_sent > 0
             ? ((double)(stat->_sent - stat->_received) / stat->_sent) * 100.0
             : 0.0);
-    if (stat->_received > 0) {
+    if (target->s_statistic._has_rtt) {
         fprintf(stdout, "rtt min/avg/max = %.3f/%.3f/%.3f ms\n", stat->_min_rtt,
                 (stat->_min_rtt + stat->_max_rtt) / 2.0, stat->_max_rtt);
     }
+}
+
+bool check_all_targets_replied(FT_PING *s_ping) {
+    if (s_ping == NULL)
+        return false;
+
+    TARGET *target = s_ping->s_targets;
+    while (target != NULL) {
+        if (target->s_statistic._sent < s_ping->s_settings._count ||
+            target->_pending_replies > 0)
+            return false;
+        target = target->_next;
+    }
+    return true;
 }

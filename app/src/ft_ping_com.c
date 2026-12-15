@@ -22,21 +22,66 @@ static int recv_failed(void) {
     return -1;
 }
 
+static TARGET *find_target(TARGET *s_targets, const struct in_addr *addr) {
+    if (s_targets == NULL || addr == NULL)
+        return NULL;
+
+    TARGET *target = s_targets;
+    while (target != NULL) {
+        if (target->s_dest.sin_addr.s_addr == addr->s_addr &&
+            target->_pending_replies > 0)
+            return target;
+        target = target->_next;
+    }
+    return NULL;
+}
+
 static void on_reply(FT_PING *s_ping, const REPLY *r) {
+    double ms = 0;
+
+    if (r->has_time) {
+        struct timeval now;
+        gettimeofday(&now, NULL);
+        ms = (now.tv_sec - r->sent_tv.tv_sec) * 1000.0 +
+             (now.tv_usec - r->sent_tv.tv_usec) / 1000.0;
+    }
+
+    TARGET *target = find_target(s_ping->s_targets, &r->from);
+
+    if (target == NULL)
+        return;
+
+    target->s_statistic._has_rtt = r->has_time;
+    uint8_t mask = (uint8_t)(1u << (r->seq % 8));
+    bool dup = s_ping->_received[r->seq / 8] & mask;
+
+    if (dup) {
+        printf("duplicate reply from %s: icmp_seq=%u ttl=%u\n",
+               inet_ntoa(r->from), r->seq, r->ttl);
+        target->s_statistic._duplicates++;
+        return;
+    }
+
+    target->_pending_replies--;
+    s_ping->_received[r->seq / 8] |= mask;
+    target->s_statistic._received++;
+
     printf("%zu bytes from %s: icmp_seq=%u ttl=%u",
            r->icmp_len + sizeof(struct icmphdr), inet_ntoa(r->from), r->seq,
            r->ttl);
     if (r->has_time) {
-        struct timeval now;
-        gettimeofday(&now, NULL);
-        double ms = (now.tv_sec - r->sent_tv.tv_sec) * 1000.0 +
-                    (now.tv_usec - r->sent_tv.tv_usec) / 1000.0;
+        STATISTIC *stats = &target->s_statistic;
+        if (stats->_received == 1 || ms < stats->_min_rtt)
+            stats->_min_rtt = ms;
+        if (ms > stats->_max_rtt)
+            stats->_max_rtt = ms;
+        stats->_sum_rtt += ms;
+        stats->_sum_sq_rtt += ms * ms;
         printf(" time=%.3f ms", ms);
     }
     putchar('\n');
-    printf("debug - passing here\n");
 
-    if (s_ping->s_settings._route && !s_ping->s_current_target->_route_showed &&
+    if (s_ping->s_settings._route && !target->_route_showed &&
         r->route_len >= 3) {
         // route[2] = pointeur (1-based) vers le prochain slot libre
         size_t end = r->route[2] > 0 ? (size_t)r->route[2] - 1 : 0;
@@ -59,7 +104,10 @@ static void on_reply(FT_PING *s_ping, const REPLY *r) {
         }
         if (end < 7)
             putchar('\n');
-        s_ping->s_current_target->_route_showed = true;
+        target->_route_showed = true;
+    }
+    if (target->s_statistic._received == s_ping->s_settings._count) {
+        print_statistics(target);
     }
 }
 
@@ -203,7 +251,6 @@ static int handle_user_reply(FT_PING *s_ping, int sockfd) {
 }
 
 int handle_reply(FT_PING *s_ping, int sockfd) {
-    printf("debug - passing here\n");
     if (s_ping->s_settings._root)
         return handle_root_reply(s_ping, sockfd);
     else

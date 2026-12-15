@@ -60,6 +60,8 @@ TEST_OBJS := $(TEST_SRC:%.c=$(BUILD_DIR)/%.o)
 OBJS := $(SRC:%.c=$(BUILD_DIR)/%.o)
 DEPS = $(OBJS:.o=.d)
 
+DOCKER_PATH = docker
+DOCKER_NAME = ft_ping
 #####################################################################
 
 all: CFLAGS += -Werror -Wunreachable-code -Wshadow -Wundef -O2
@@ -142,27 +144,42 @@ fcleantest:
 #####################################################################
 
 build_docker:
-	docker build -t ft_ping .
+	docker build -t ${DOCKER_NAME} ${DOCKER_PATH}
 .PHONY: build_docker
 
 run_docker:
-	docker run --mount type=bind,src=.,dst=/ft_ping --sysctl net.ipv4.ping_group_range="1000 1000" -it dev:latest bash
+	docker run --name ${DOCKER_NAME} --mount type=bind,src=.,dst=/ft_ping --sysctl net.ipv4.ping_group_range="1000 1000" \
+	-it ${DOCKER_NAME}:latest bash
 .PHONY: run_docker
+
+clean_docker:
+	@echo "Removing docker container ${DOCKER_NAME}"
+	docker rm ${DOCKER_NAME}
+	@echo "Docker container ${DOCKER_NAME} removed"
+.PHONY: clean_docker
+
+clean_docker_image:
+	@echo "Removing docker image ${DOCKER_NAME}:latest"
+	docker image rm ${DOCKER_NAME}:latest
+	@echo "Docker image ${DOCKER_NAME}:latest removed"
+.PHONY: clean_docker_image
 
 help:
 	@echo "Usage: make [target]"
 	@echo ""
 	@echo "Targets:"
-	@echo "  all        	Build in optimized release mode (-O2)"
-	@echo "  release    	Alias for all"
-	@echo "  debug      	Build with debug symbols (dwarf-5, ggdb3)"
-	@echo "  test       	Clean rebuild and run tests with coverage"
-	@echo "  clean      	Remove build objects"
-	@echo "  fclean     	Remove build objects and the $(NAME) binary"
-	@echo "  re         	fclean + all"
-	@echo "  cleantest  	Clean the test build"
-	@echo "  fcleantest 	Remove the test archive and binary, then clean"
-	@echo "  build_docker 	Build the docker image"
-	@echo "  run_docker   	Run the docker image"
-	@echo "  help       	Show this message"
+	@echo "  all        			Build in optimized release mode (-O2)"
+	@echo "  release    			Alias for all"
+	@echo "  debug      			Build with debug symbols (dwarf-5, ggdb3)"
+	@echo "  test       			Clean rebuild and run tests with coverage"
+	@echo "  clean      			Remove build objects"
+	@echo "  fclean     			Remove build objects and the $(NAME) binary"
+	@echo "  re         			fclean + all"
+	@echo "  cleantest  			Clean the test build"
+	@echo "  fcleantest 			Remove the test archive and binary, then clean"
+	@echo "  build_docker 			Build the docker image"
+	@echo "  run_docker   			Run the docker image"
+	@echo "  clean_docker 			Stop and remove the docker container"
+	@echo "  clean_docker_image 	Remove the docker image"
+	@echo "  help       			Show this message"
 .PHONY: help
