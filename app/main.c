@@ -29,6 +29,8 @@
 
 #include <sys/epoll.h>
 
+#include <sys/time.h>
+
 volatile int v_quit = 1;
 
 enum {
@@ -208,6 +210,23 @@ int main(int argc, char **argv) {
 }
 
 static void send_next_packet(FT_PING *s_ping) {
+    // static struct timeval *t1 = NULL, *t2 = NULL;
+    // if (t1 == NULL || t2 == NULL) {
+    //     t1 = (struct timeval *)malloc(sizeof(struct timeval));
+    //     t2 = (struct timeval *)malloc(sizeof(struct timeval));
+    //     if (t1 == NULL || t2 == NULL) {
+    //         quit(s_ping, 1, "malloc");
+    //     }
+    //     gettimeofday(t1, NULL);
+    // } else {
+    //     gettimeofday(t2, NULL);
+    //     double elapsed =
+    //         (t2->tv_sec - t1->tv_sec) + (t2->tv_usec - t1->tv_usec) /
+    //         1000000.0;
+    //     printf("Elapsed time since last packet: %.6f seconds\n", elapsed);
+    //     *t1 = *t2;
+    // }
+
     if (s_ping->s_current_target == NULL)
         return;
 

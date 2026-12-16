@@ -11,6 +11,24 @@
 #include "protocols/ft_ip.h"
 
 #define MAX_SEQ 65536
+#define SEQ_BITMAP_SIZE 128
+#define SEQ_BITMAP_BITS (SEQ_BITMAP_SIZE * 8)
+
+static inline bool seq_test(const uint8_t bitmap[SEQ_BITMAP_SIZE],
+                            uint16_t seq) {
+    size_t bit = seq % SEQ_BITMAP_BITS;
+    return (bitmap[bit / 8] & (uint8_t)(1u << (bit % 8))) != 0;
+}
+
+static inline void seq_set(uint8_t bitmap[SEQ_BITMAP_SIZE], uint16_t seq) {
+    size_t bit = seq % SEQ_BITMAP_BITS;
+    bitmap[bit / 8] |= (uint8_t)(1u << (bit % 8));
+}
+
+static inline void seq_clr(uint8_t bitmap[SEQ_BITMAP_SIZE], uint16_t seq) {
+    size_t bit = seq % SEQ_BITMAP_BITS;
+    bitmap[bit / 8] &= (uint8_t)~(1u << (bit % 8));
+}
 
 typedef enum PACKET_TYPE { ECHO, TIMESTAMP } PACKET_TYPE;
 
@@ -99,7 +117,7 @@ typedef struct FT_PING {
 
     TARGET *s_targets;
     TARGET *s_current_target;
-    uint8_t _received[MAX_SEQ / 8]; // Bit array to track received packets
+    uint8_t _received[SEQ_BITMAP_SIZE];
 } FT_PING;
 
 void clears_targets(TARGET *targets);

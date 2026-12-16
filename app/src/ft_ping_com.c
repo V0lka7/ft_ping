@@ -51,19 +51,15 @@ static void on_reply(FT_PING *s_ping, const REPLY *r) {
         return;
 
     target->s_statistic._has_rtt = r->has_time;
-    uint8_t mask = (uint8_t)(1u << (r->seq % 8));
-    bool dup = s_ping->_received[r->seq / 8] & mask;
+    bool dup = seq_test(s_ping->_received, r->seq);
 
     if (dup) {
-        printf("duplicate reply from %s: icmp_seq=%u ttl=%u\n",
-               inet_ntoa(r->from), r->seq, r->ttl);
         target->s_statistic._duplicates++;
-        return;
+    } else {
+        target->_pending_replies--;
+        seq_set(s_ping->_received, r->seq);
+        target->s_statistic._received++;
     }
-
-    target->_pending_replies--;
-    s_ping->_received[r->seq / 8] |= mask;
-    target->s_statistic._received++;
 
     printf("%zu bytes from %s: icmp_seq=%u ttl=%u",
            r->icmp_len + sizeof(struct icmphdr), inet_ntoa(r->from), r->seq,
@@ -78,6 +74,8 @@ static void on_reply(FT_PING *s_ping, const REPLY *r) {
         stats->_sum_sq_rtt += ms * ms;
         printf(" time=%.3f ms", ms);
     }
+    if (dup)
+        printf(" (DUP!)");
     putchar('\n');
 
     if (s_ping->s_settings._route && !target->_route_showed &&
@@ -105,7 +103,7 @@ static void on_reply(FT_PING *s_ping, const REPLY *r) {
             putchar('\n');
         target->_route_showed = true;
     }
-    if (target->s_statistic._received == s_ping->s_settings._count) {
+    if (!dup && target->s_statistic._received == s_ping->s_settings._count) {
         print_statistics(target);
     }
 }

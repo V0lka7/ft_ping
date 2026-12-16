@@ -347,6 +347,24 @@ TEST change_seq_updates_checksum(void) {
     PASS();
 }
 
+TEST seq_bitmap_wraps_at_128_bytes(void) {
+    uint8_t bitmap[SEQ_BITMAP_SIZE] = {0};
+
+    ASSERT(!seq_test(bitmap, 0));
+    seq_set(bitmap, 0);
+    ASSERT(seq_test(bitmap, 0));
+    ASSERT(seq_test(bitmap, SEQ_BITMAP_BITS));
+
+    seq_clr(bitmap, SEQ_BITMAP_BITS);
+    ASSERT(!seq_test(bitmap, 0));
+
+    seq_set(bitmap, MAX_SEQ - 1);
+    ASSERT(seq_test(bitmap, SEQ_BITMAP_BITS - 1));
+    seq_clr(bitmap, MAX_SEQ - 1);
+    ASSERT(!seq_test(bitmap, SEQ_BITMAP_BITS - 1));
+    PASS();
+}
+
 /* ------------------------------------------------------------------ */
 /* checksum (RFC 1071)                                                */
 /* ------------------------------------------------------------------ */
@@ -425,6 +443,7 @@ SUITE(icmp_suite) {
     RUN_TEST(change_seq_null_or_too_small);
     RUN_TEST(change_seq_sets_field);
     RUN_TEST(change_seq_updates_checksum);
+    RUN_TEST(seq_bitmap_wraps_at_128_bytes);
 
     RUN_TEST(checksum_rfc1071_example);
     RUN_TEST(checksum_odd_length);

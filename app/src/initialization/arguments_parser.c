@@ -97,7 +97,8 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
             error = -1;
         }
 
-        s_ping->s_settings._interval = val;
+        // s_ping->s_settings._interval = val;
+        s_ping->s_settings._interval = (double)(size_t)(val * 1000.0) / 1000.0;
         break;
     }
     case TTL_OPT:

@@ -132,7 +132,7 @@ TEST test_target_single(void) {
     ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
     ASSERT(s_ping->s_targets != NULL);
     ASSERT_STR_EQ("test.com", s_ping->s_targets->_target_name);
-    ASSERT(s_ping->s_targets->next == NULL);
+    ASSERT(s_ping->s_targets->_next == NULL);
     PASS();
 }
 
@@ -147,7 +147,7 @@ TEST test_target_multiple(void) {
     for (int i = 0; i < 3; i++) {
         ASSERT(node != NULL);
         ASSERT_STR_EQ(expected[i], node->_target_name);
-        node = node->next;
+        node = node->_next;
     }
     ASSERT(node == NULL);
     PASS();
@@ -161,7 +161,7 @@ TEST test_target_option_after_host(void) {
     ASSERT_EQ(true, s_ping->s_settings._verbose);
     ASSERT(s_ping->s_targets != NULL);
     ASSERT_STR_EQ("test.com", s_ping->s_targets->_target_name);
-    ASSERT(s_ping->s_targets->next == NULL);
+    ASSERT(s_ping->s_targets->_next == NULL);
     PASS();
 }
 

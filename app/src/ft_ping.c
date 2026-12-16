@@ -237,7 +237,7 @@ int send_packet(int sockfd, FT_PING *s_ping) {
         return -1;
     }
     uint16_t seq = (uint16_t)t->_seq;
-    s_ping->_received[seq / 8] &= (uint8_t)~(1u << (seq % 8));
+    seq_clr(s_ping->_received, seq);
     return 0;
 }
 
