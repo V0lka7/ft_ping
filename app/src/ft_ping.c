@@ -66,11 +66,18 @@ int dns_loopback(FT_PING *s_ping, TARGET *target) {
 
 int create_socket(FT_PING *s_ping) {
     int sockfd;
+    int broadcast = 1;
 
     if (!s_ping->s_settings._root) {
         sockfd = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, IPPROTO_ICMP);
         if (sockfd < 0) {
             fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+            return -1;
+        }
+        if (setsockopt(sockfd, SOL_SOCKET, SO_BROADCAST, &broadcast,
+                       sizeof(broadcast)) == -1) {
+            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+            close(sockfd);
             return -1;
         }
 
@@ -136,6 +143,12 @@ int create_socket(FT_PING *s_ping) {
 
         // Drop privileges to root user to avoid security issues
         if (setgid(0) == -1 || setuid(0) == -1) {
+            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+            close(sockfd);
+            return -1;
+        }
+        if (setsockopt(sockfd, SOL_SOCKET, SO_BROADCAST, &broadcast,
+                       sizeof(broadcast)) == -1) {
             fprintf(stderr, "ft_ping: %s\n", strerror(errno));
             close(sockfd);
             return -1;
@@ -228,22 +241,44 @@ int send_packet(int sockfd, FT_PING *s_ping) {
     return 0;
 }
 
+static double nabs(double a) { return a < 0 ? -a : a; }
+
+static double nsqrt(double a, double prec) {
+    double x0, x1;
+
+    if (a < 0 || a < prec)
+        return 0;
+    x1 = a / 2;
+    do {
+        x0 = x1;
+        x1 = (x0 + a / x0) / 2;
+    } while (nabs(x1 - x0) > prec);
+    return x1;
+}
+
 void print_statistics(TARGET *target) {
     if (target == NULL)
         return;
 
     STATISTIC *stat = &target->s_statistic;
 
-    fprintf(stdout, "--- %s ping statistics ---\n", target->_target_name);
-    fprintf(
-        stdout, "%zu packets transmitted, %zu received, %.0f%% packet loss\n",
-        stat->_sent, stat->_received,
-        stat->_sent > 0
-            ? ((double)(stat->_sent - stat->_received) / stat->_sent) * 100.0
-            : 0.0);
-    if (target->s_statistic._has_rtt) {
-        fprintf(stdout, "rtt min/avg/max = %.3f/%.3f/%.3f ms\n", stat->_min_rtt,
-                (stat->_min_rtt + stat->_max_rtt) / 2.0, stat->_max_rtt);
+    printf("--- %s ft_ping statistics ---\n", target->_target_name);
+    printf("%zu packets transmitted, %zu packets received, ", stat->_sent,
+           stat->_received);
+    if (stat->_duplicates)
+        printf("+%zu duplicates, ", stat->_duplicates);
+    printf("%d%% packet loss",
+           (int)(((stat->_sent - stat->_received) * 100) / stat->_sent));
+    printf("\n");
+
+    if (target->s_statistic._has_rtt && target->s_statistic._received > 0) {
+        double total = (double)(stat->_received + stat->_duplicates);
+        double avg = stat->_sum_rtt / total;
+        double vari = stat->_sum_sq_rtt / total - avg * avg;
+        double stddev = nsqrt(vari, 0.0005);
+
+        printf("round-trip min/avg/max/stddev = %.3f/%.3f/%.3f/%.3f ms\n",
+               stat->_min_rtt, avg, stat->_max_rtt, stddev);
     }
 }
 

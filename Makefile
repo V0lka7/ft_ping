@@ -148,7 +148,7 @@ build_docker:
 .PHONY: build_docker
 
 run_docker:
-	docker run --name ${DOCKER_NAME} --mount type=bind,src=.,dst=/ft_ping --sysctl net.ipv4.ping_group_range="1000 1000" \
+	docker run --rm --name ${DOCKER_NAME} --mount type=bind,src=.,dst=/ft_ping --sysctl net.ipv4.ping_group_range="1000 1000" \
 	-it ${DOCKER_NAME}:latest bash
 .PHONY: run_docker
 

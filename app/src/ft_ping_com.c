@@ -13,7 +13,6 @@
 #include <unistd.h>
 
 static uint8_t recv_buf[IP_MAXPACKET];
-// static uint8_t send_buf[IP_MAXPACKET];
 
 static int recv_failed(void) {
     if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
