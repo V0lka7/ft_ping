@@ -9,8 +9,9 @@
 #include "ft_ping.h"
 
 typedef struct REPLY {
-    uint16_t seq;    // icmp sequence number (from icmp header)
-    uint8_t ttl;     // ip ttl value (from ip header)
+    uint16_t seq;      // icmp sequence number (from icmp header)
+    uint8_t ttl;       // ip ttl value (from ip header)
+    bool ttl_exceeded; // true if icmp type is ICMP_TIME_EXCEEDED
     size_t icmp_len; // icmp packet length minus icmp header (from icmp header)
     struct in_addr from; // source address (from ip header)
     struct timeval
