@@ -54,6 +54,16 @@ static ROUTE build_route(const uint8_t *route_data, const size_t route_len) {
     return route;
 }
 
+static void print_verbose_dump(const uint8_t *dump) {
+    if (dump == NULL)
+        return;
+    const struct iphdr *ip_header = (const struct iphdr *)dump;
+    const struct icmphdr *icmp_header =
+        (const struct icmphdr *)(dump + ip_header->ihl * 4);
+
+    printf("IP Header:\n");
+}
+
 static void on_reply(FT_PING *s_ping, const REPLY *reply) {
     double ms = 0;
 
@@ -73,6 +83,10 @@ static void on_reply(FT_PING *s_ping, const REPLY *reply) {
         printf("%zu bytes from %s: Time to live exceeded",
                reply->icmp_len + sizeof(struct icmphdr),
                inet_ntoa(reply->ttl_exceed_from));
+        if (s_ping->s_settings._verbose) {
+            printf("\n");
+            print_verbose_dump(reply->dump);
+        }
     } else {
         printf("%zu bytes from %s: icmp_seq=%u ttl=%u",
                reply->icmp_len + sizeof(struct icmphdr), inet_ntoa(reply->from),
@@ -246,10 +260,15 @@ static int handle_root_reply(FT_PING *s_ping, int sockfd) {
         return 0;
 
     reply.ttl = iph.ip_ttl;
-    if (!reply.ttl_exceeded)
+    if (!reply.ttl_exceeded) {
         reply.from = iph.ip_src;
-    else
+    } else {
         reply.ttl_exceed_from = iph.ip_src;
+
+        if (s_ping->s_settings._verbose) {
+            memcpy(&reply.dump, recv_buf + hlen, sizeof(reply.dump));
+        }
+    }
 
     reply.route_len =
         find_rr_option(recv_buf + sizeof(iph), hlen - sizeof(iph), reply.route);

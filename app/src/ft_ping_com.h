@@ -21,6 +21,8 @@ typedef struct REPLY {
     uint8_t route[MAX_IPOPTLEN]; // raw record-route option (max 40 bytes)
     size_t route_len; // 0 if no record-route option, otherwise the length of
                       // the option
+    uint8_t dump[IP_MIN_HDR_LEN +
+                 ICMP_HDR_LEN]; // ip header + icmp header (for verbose output)
 } REPLY;
 
 typedef struct ROUTE {
