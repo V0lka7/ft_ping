@@ -18,10 +18,20 @@ typedef struct REPLY {
     struct timeval
         sent_tv; // timestamp copied from the payload of the icmp packet
     bool has_time;
-    uint8_t route[IP_MAX_OPTS_LEN]; // raw record-route option (max 40 bytes)
+    uint8_t route[MAX_IPOPTLEN]; // raw record-route option (max 40 bytes)
     size_t route_len; // 0 if no record-route option, otherwise the length of
                       // the option
 } REPLY;
+
+typedef struct ROUTE {
+    uint8_t _type;    // option type code (1 Byte)
+    uint8_t _length;  // option length (1 Byte)
+    uint8_t _pointer; // pointer to the next available slot (1 Byte)
+    uint8_t _route_data[IP_RR_MAX_ADDRS *
+                        sizeof(struct in_addr)]; // 1 Byte for each address (max
+                                                 // 9 addresses)
+    // 1 Byte for each address and one end byte for padding (max 40 bytes)
+} ROUTE;
 
 int handle_reply(FT_PING *s_ping, int sockfd);
 

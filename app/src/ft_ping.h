@@ -84,6 +84,7 @@ typedef struct STATISTIC {
     size_t _sent;
     size_t _received;
     size_t _duplicates;
+    size_t _ttl_exceeded;
     bool _has_rtt;
     double _min_rtt;
     double _max_rtt;
@@ -98,7 +99,9 @@ typedef struct TARGET {
 
     size_t _seq;
     bool _init;
+
     bool _route_showed;
+    uint8_t _routes[MAX_IPOPTLEN]; // raw record-route option (max 40 bytes)
 
     size_t _pending_replies;
 

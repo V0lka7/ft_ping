@@ -35,6 +35,25 @@ static TARGET *find_target(TARGET *s_targets, const struct in_addr *addr) {
     return NULL;
 }
 
+static ROUTE build_route(const uint8_t *route_data, const size_t route_len) {
+    ROUTE route = {0};
+    if (route_data == NULL || route_len < 3)
+        return route;
+
+    route._type = route_data[0];
+    route._length = route_data[1];
+    route._pointer = route_data[2];
+
+    size_t max_addr_count = (route_len - 3) / sizeof(struct in_addr);
+    if (max_addr_count > IP_RR_MAX_ADDRS)
+        max_addr_count = IP_RR_MAX_ADDRS;
+
+    memcpy(route._route_data, &route_data[3],
+           max_addr_count * sizeof(struct in_addr));
+
+    return route;
+}
+
 static void on_reply(FT_PING *s_ping, const REPLY *reply) {
     double ms = 0;
 
@@ -51,14 +70,18 @@ static void on_reply(FT_PING *s_ping, const REPLY *reply) {
         return;
 
     if (reply->ttl_exceeded) {
-        printf("%zu bytes from %s: Time to live exceeded\n",
+        printf("%zu bytes from %s: Time to live exceeded",
                reply->icmp_len + sizeof(struct icmphdr),
                inet_ntoa(reply->ttl_exceed_from));
-        return;
+    } else {
+        printf("%zu bytes from %s: icmp_seq=%u ttl=%u",
+               reply->icmp_len + sizeof(struct icmphdr), inet_ntoa(reply->from),
+               reply->seq, reply->ttl);
     }
 
     target->s_statistic._has_rtt = reply->has_time;
-    bool dup = seq_test(s_ping->_received, reply->seq);
+    bool dup =
+        reply->ttl_exceeded ? false : seq_test(s_ping->_received, reply->seq);
 
     if (dup) {
         target->s_statistic._duplicates++;
@@ -66,12 +89,10 @@ static void on_reply(FT_PING *s_ping, const REPLY *reply) {
         target->_pending_replies--;
         seq_set(s_ping->_received, reply->seq);
         target->s_statistic._received++;
+        target->s_statistic._ttl_exceeded += reply->ttl_exceeded ? 1 : 0;
     }
 
-    printf("%zu bytes from %s: icmp_seq=%u ttl=%u",
-           reply->icmp_len + sizeof(struct icmphdr), inet_ntoa(reply->from),
-           reply->seq, reply->ttl);
-    if (reply->has_time) {
+    if (reply->has_time && reply->ttl_exceeded == false) {
         STATISTIC *stats = &target->s_statistic;
         if (stats->_received == 1 || ms < stats->_min_rtt)
             stats->_min_rtt = ms;
@@ -81,35 +102,52 @@ static void on_reply(FT_PING *s_ping, const REPLY *reply) {
         stats->_sum_sq_rtt += ms * ms;
         printf(" time=%.3f ms", ms);
     }
-    if (dup)
+    if (dup && reply->ttl_exceeded == false)
         printf(" (DUP!)");
-    putchar('\n');
 
-    if (s_ping->s_settings._route && !target->_route_showed &&
-        reply->route_len >= 3) {
-        // route[2] = pointeur (1-based) vers le prochain slot libre
-        size_t end = reply->route[2] > 0 ? (size_t)reply->route[2] - 1 : 0;
-        if (end > reply->route_len)
-            end = reply->route_len;
-        printf("RR:");
-        for (size_t j = 3; j + 4 <= end; j += 4) {
-            struct in_addr addr;
-            char buf[INET_ADDRSTRLEN];
-            memcpy(&addr, &reply->route[j], sizeof(addr));
-            inet_ntop(AF_INET, &addr, buf, sizeof(buf));
-            char host[NI_MAXHOST];
-            struct sockaddr_in sa = {.sin_family = AF_INET, .sin_addr = addr};
+    if (s_ping->s_settings._route && reply->ttl_exceeded == false) {
+        /* -R option is set, print the route if available*/
+        ROUTE route = build_route(reply->route, reply->route_len);
 
-            if (getnameinfo((struct sockaddr *)&sa, sizeof(sa), host,
-                            sizeof(host), NULL, 0, NI_NAMEREQD) == 0)
-                printf("\t%s (%s)\n", host, buf); // buf = inet_ntop(...)
-            else
-                printf("\t%s\n", buf);
+        size_t route_count = 0;
+        if (route._pointer >= IPOPT_MINOFF) {
+            route_count = ((size_t)route._pointer - IPOPT_MINOFF) /
+                          sizeof(struct in_addr);
         }
-        if (end < 7)
-            putchar('\n');
-        target->_route_showed = true;
+
+        if (route_count > 0) {
+            if (memcmp(target->_routes, route._route_data,
+                       sizeof(route._route_data)) != 0) {
+                memcpy(target->_routes, route._route_data,
+                       sizeof(route._route_data));
+                printf("\nRR: ");
+                for (size_t i = 0; i < route_count; ++i) {
+                    struct in_addr addr;
+                    char buf[INET_ADDRSTRLEN]; // get the ip addr xxx.xxx.xxx.xx
+                    char host[NI_MAXHOST];     // get the name if possible
+
+                    memcpy(&addr, &route._route_data[i * sizeof(addr)],
+                           sizeof(addr));
+                    inet_ntop(AF_INET, &addr, buf, sizeof(buf));
+                    struct sockaddr_in sa = {.sin_family = AF_INET,
+                                             .sin_addr = addr};
+                    if (getnameinfo((struct sockaddr *)&sa, sizeof(sa), host,
+                                    sizeof(host), NULL, 0, NI_NAMEREQD) == 0)
+                        printf("\t%s (%s)", host,
+                               buf); // buf = inet_ntop(...)
+                    else
+                        printf("\t%s", buf);
+
+                    if (i + 1 < route_count)
+                        printf("\n");
+                }
+            }
+            if (dup) {
+                printf("\t (same route)");
+            }
+        }
     }
+    putchar('\n');
     if (!dup && target->s_statistic._received == s_ping->s_settings._count) {
         print_statistics(target);
     }
@@ -130,7 +168,7 @@ static size_t find_rr_option(const uint8_t *opts, size_t opts_len,
         if (olen < 2 || i + olen > opts_len)
             break;
         if (opts[i] == IPOPT_RR) {
-            if (olen > IP_MAX_OPTS_LEN)
+            if (olen > MAX_IPOPTLEN)
                 return 0;
             memcpy(out, opts + i, olen);
             return olen;
@@ -166,6 +204,7 @@ static int parse_icmp(const uint8_t *icmp, size_t len, bool check_id,
         return -1;
 
     if (reply->ttl_exceeded == false) {
+        reply->icmp_len = len;
         reply->seq = ntohs(header.un.echo.sequence);
         reply->has_time = reply->icmp_len >= sizeof(struct timeval);
         if (reply->has_time)
@@ -223,7 +262,7 @@ static int handle_user_reply(FT_PING *s_ping, int sockfd) {
     struct sockaddr_in from;
     union {
         char cmsgbuf[CMSG_SPACE(sizeof(int)) + CMSG_SPACE(sizeof(int)) +
-                     CMSG_SPACE(IP_MAX_OPTS_LEN)];
+                     CMSG_SPACE(MAX_IPOPTLEN)];
         struct cmsghdr align;
     } u_ctrl;
     struct iovec iov = {.iov_base = recv_buf, .iov_len = sizeof(recv_buf)};

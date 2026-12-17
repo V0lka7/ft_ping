@@ -375,6 +375,8 @@ static void init_target(FT_PING *s_ping) {
     TARGET *target = s_ping->s_targets;
     while (target != NULL) {
         target->_pending_replies = 0;
+        target->_route_showed = false;
+        memset(target->_routes, 0, sizeof(target->_routes));
         target->_seq = 0;
         target->_init = false;
         target = target->_next;

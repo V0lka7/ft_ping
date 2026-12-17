@@ -64,6 +64,38 @@ int dns_loopback(FT_PING *s_ping, TARGET *target) {
     return -1;
 }
 
+static int get_host_ip(struct in_addr *src, const bool root) {
+    char hostname[256];
+    struct addrinfo hints;
+    struct addrinfo *result, *rp;
+
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = root ? SOCK_RAW : SOCK_DGRAM;
+    hints.ai_flags = AI_PASSIVE;
+    hints.ai_protocol = IPPROTO_ICMP;
+
+    if (gethostname(hostname, sizeof(hostname)) == -1) {
+        fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+        return -1;
+    }
+    int success = getaddrinfo(hostname, NULL, &hints, &result);
+    if (success != 0) {
+        fprintf(stderr, "ft_ping: getaddrinfo: %s\n", gai_strerror(success));
+        return -1;
+    }
+    for (rp = result; rp != NULL; rp = rp->ai_next) {
+        if (rp->ai_family == AF_INET) {
+            struct sockaddr_in *addr = (struct sockaddr_in *)rp->ai_addr;
+            *src = addr->sin_addr;
+            freeaddrinfo(result);
+            return 0;
+        }
+    }
+    freeaddrinfo(result);
+    return -1;
+}
+
 int create_socket(FT_PING *s_ping) {
     int sockfd;
     int broadcast = 1;
@@ -124,21 +156,28 @@ int create_socket(FT_PING *s_ping) {
             return -1;
         }
 
-        uint8_t opt[IP_MAX_OPTS_LEN]; /* 40 bytes max */
-        ssize_t opt_len = ip_build_rr_option(opt, sizeof(opt));
-        if (opt_len == -1)
-            return -1;
+        if (s_ping->s_settings._route) {
+            struct in_addr src;
+            uint8_t opt[MAX_IPOPTLEN]; /* 40 bytes max */
+            if (get_host_ip(&src, s_ping->s_settings._root) == -1) {
+                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+                return -1;
+            }
+            ssize_t opt_len = ip_build_rr_option(opt, sizeof(opt), src);
+            if (opt_len == -1)
+                return -1;
 
-        if (setsockopt(sockfd, IPPROTO_IP, IP_OPTIONS, opt,
-                       (socklen_t)opt_len) == -1) {
-            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-            return -1;
-        }
-        int one = 1;
-        if (setsockopt(sockfd, IPPROTO_IP, IP_RECVOPTS, &one, sizeof(one)) ==
-            -1) {
-            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-            return -1;
+            if (setsockopt(sockfd, IPPROTO_IP, IP_OPTIONS, opt,
+                           (socklen_t)opt_len) == -1) {
+                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+                return -1;
+            }
+            int one = 1;
+            if (setsockopt(sockfd, IPPROTO_IP, IP_RECVOPTS, &one,
+                           sizeof(one)) == -1) {
+                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+                return -1;
+            }
         }
         return sockfd;
 
@@ -198,7 +237,7 @@ int create_target_packet(FT_PING *s_ping) {
 
     if (s_ping->s_settings._root) {
         struct in_addr dest;
-        uint8_t opt[IP_MAX_OPTS_LEN]; /* 40 bytes max */
+        uint8_t opt[MAX_IPOPTLEN]; /* 40 bytes max */
         ssize_t opt_len = 0;
 
         if (inet_pton(AF_INET, s_ping->s_current_target->_target_ip, &dest) !=
@@ -207,7 +246,12 @@ int create_target_packet(FT_PING *s_ping) {
             return -1;
         }
         if (s_ping->s_settings._route) {
-            opt_len = ip_build_rr_option(opt, sizeof(opt));
+            struct in_addr src;
+            if (get_host_ip(&src, s_ping->s_settings._root) == -1) {
+                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+                return -1;
+            }
+            opt_len = ip_build_rr_option(opt, sizeof(opt), src);
             if (opt_len == -1) {
                 return -1;
             }
@@ -273,15 +317,17 @@ void print_statistics(TARGET *target) {
 
     printf("--- %s ft_ping statistics ---\n", target->_target_name);
     printf("%zu packets transmitted, %zu packets received, ", stat->_sent,
-           stat->_received);
+           stat->_received - stat->_ttl_exceeded);
     if (stat->_duplicates)
         printf("+%zu duplicates, ", stat->_duplicates);
     printf("%d%% packet loss",
-           (int)(((stat->_sent - stat->_received) * 100) / stat->_sent));
+           (int)(((stat->_sent - stat->_received + stat->_ttl_exceeded) * 100) /
+                 stat->_sent));
     printf("\n");
 
     if (target->s_statistic._has_rtt && target->s_statistic._received > 0) {
-        double total = (double)(stat->_received + stat->_duplicates);
+        double total =
+            (double)(stat->_received + stat->_duplicates - stat->_ttl_exceeded);
         double avg = stat->_sum_rtt / total;
         double vari = stat->_sum_sq_rtt / total - avg * avg;
         double stddev = nsqrt(vari, 0.0005);

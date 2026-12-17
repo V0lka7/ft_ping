@@ -2,6 +2,7 @@
 #define FT_IP_H
 
 #include <netinet/in.h>
+#include <netinet/ip.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -35,10 +36,13 @@
 */
 
 #define IP_MIN_HDR_LEN 20
-#define IP_MAX_OPTS_LEN 40 // IHL is 4 bits => 15 * 4 = 60 - 20
-#define IP_MAX_HDR_LEN IP_MIN_HDR_LEN + IP_MAX_OPTS_LEN // 20 + 60
+#define IP_MAX_HDR_LEN IP_MIN_HDR_LEN + MAX_IPOPTLEN // 20 + 60
 
-#define IP_RR_MAX_ADDRS 9 // 3 bytes of option header + 9 * 4 = 39 bytes
+/*IP_RR_MAX_ADDRS = (MAX_IPOPTLEN - IPOPT_MINOFF) / sizeof(struct
+ * in_addr{4Bytes})
+ * => 9 routes
+ */
+#define IP_RR_MAX_ADDRS 9
 
 #define IP_ERR_MALFORMED -1
 #define IP_ERR_CHECKSUM -2
@@ -66,7 +70,8 @@ int create_ip_header(uint8_t *packet, const size_t packet_len,
                      const struct in_addr dest, const uint8_t *opts,
                      const size_t opts_len);
 
-size_t ip_build_rr_option(uint8_t *opt, const size_t opt_size);
+size_t ip_build_rr_option(uint8_t *opt, const size_t opt_size,
+                          const struct in_addr src);
 
 int ip_parse(const uint8_t *packet, const size_t len, struct ip_info *info);
 
