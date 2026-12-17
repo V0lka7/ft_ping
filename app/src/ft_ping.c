@@ -115,7 +115,16 @@ int create_socket(FT_PING *s_ping) {
             }
         }
 
-        uint8_t opt[40];
+        // Enable receiving error messages
+        bool recv_err = true;
+        if (setsockopt(sockfd, IPPROTO_IP, IP_RECVERR, &recv_err,
+                       sizeof(recv_err)) == -1) {
+            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+            close(sockfd);
+            return -1;
+        }
+
+        uint8_t opt[IP_MAX_OPTS_LEN]; /* 40 bytes max */
         ssize_t opt_len = ip_build_rr_option(opt, sizeof(opt));
         if (opt_len == -1)
             return -1;

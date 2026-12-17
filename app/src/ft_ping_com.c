@@ -51,10 +51,9 @@ static void on_reply(FT_PING *s_ping, const REPLY *reply) {
         return;
 
     if (reply->ttl_exceeded) {
-        
         printf("%zu bytes from %s: Time to live exceeded\n",
                reply->icmp_len + sizeof(struct icmphdr),
-               inet_ntoa(reply->from));
+               inet_ntoa(reply->ttl_exceed_from));
         return;
     }
 
@@ -118,7 +117,6 @@ static void on_reply(FT_PING *s_ping, const REPLY *reply) {
 
 static size_t find_rr_option(const uint8_t *opts, size_t opts_len,
                              uint8_t *out) {
-    printf("find_rr_opt - begin\n");
     for (size_t i = 0; opts != NULL && i < opts_len;) {
         if (opts[i] == IPOPT_EOL)
             break;
@@ -135,12 +133,10 @@ static size_t find_rr_option(const uint8_t *opts, size_t opts_len,
             if (olen > IP_MAX_OPTS_LEN)
                 return 0;
             memcpy(out, opts + i, olen);
-            printf("find_rr_opt - exit 1\n");
             return olen;
         }
         i += olen;
     }
-    printf("find_rr_opt - exit 2\n");
     return 0;
 }
 
@@ -156,11 +152,13 @@ static int parse_icmp(const uint8_t *icmp, size_t len, bool check_id,
     // i need to get the icmp header from the original packet if type is
     // ICMP_TIME_EXCEEDED
     if (header.type == ICMP_TIME_EXCEEDED) {
+        struct ip iph;
+        memcpy(&iph, icmp + sizeof(header), sizeof(iph));
         reply->ttl_exceeded = (header.type == ICMP_TIME_EXCEEDED);
-        if (len < sizeof(header) + sizeof(struct ip) + sizeof(header))
-            return -1;
-        memcpy(&header, icmp + sizeof(header) + sizeof(struct ip),
-               sizeof(header));
+        memcpy(&header, icmp + sizeof(header) + iph.ip_hl * 4,
+               sizeof(header)); // get the icmp header from the original packet
+        reply->from =
+            iph.ip_dst; // set the from address to the original packet's source
     }
     if (check_id && ntohs(header.un.echo.id) != (getpid() & 0xFFFF))
         return -1;
@@ -209,16 +207,11 @@ static int handle_root_reply(FT_PING *s_ping, int sockfd) {
         return 0;
 
     reply.ttl = iph.ip_ttl;
-    reply.from = iph.ip_src;
-    // if reply ttl exceeded, the reply.from need to be equal to the original
-    // packet destination address
-    if (reply.ttl_exceeded) {
-        struct ip orig_iph;
-        if ((size_t)n < hlen + sizeof(orig_iph))
-            return 0;
-        memcpy(&orig_iph, recv_buf + hlen, sizeof(orig_iph));
-        reply.from = orig_iph.ip_dst;
-    }
+    if (!reply.ttl_exceeded)
+        reply.from = iph.ip_src;
+    else
+        reply.ttl_exceed_from = iph.ip_src;
+
     reply.route_len =
         find_rr_option(recv_buf + sizeof(iph), hlen - sizeof(iph), reply.route);
 
@@ -280,7 +273,6 @@ static int handle_user_reply(FT_PING *s_ping, int sockfd) {
 }
 
 int handle_reply(FT_PING *s_ping, int sockfd) {
-    printf("helooo\n");
     if (s_ping->s_settings._root)
         return handle_root_reply(s_ping, sockfd);
     else

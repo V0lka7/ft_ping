@@ -10,7 +10,9 @@ RUN apt-get update \
 	build-essential \
 	valgrind \
     tmux \
-	python3
+	python3 \
+    gdb \
+    vim
 
 COPY ./inetutils-2.0.tar.gz /
 

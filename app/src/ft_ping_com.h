@@ -14,6 +14,7 @@ typedef struct REPLY {
     bool ttl_exceeded; // true if icmp type is ICMP_TIME_EXCEEDED
     size_t icmp_len; // icmp packet length minus icmp header (from icmp header)
     struct in_addr from; // source address (from ip header)
+    struct in_addr ttl_exceed_from;
     struct timeval
         sent_tv; // timestamp copied from the payload of the icmp packet
     bool has_time;
