@@ -351,10 +351,13 @@ static int ensure_dns_resolution(FT_PING *s_ping) {
 }
 
 static void print_target_header(FT_PING *s_ping) {
-    fprintf(stdout, "FT_PING %s (%s): %zu data bytes\n",
-            s_ping->s_current_target->_target_name,
-            s_ping->s_current_target->_target_ip,
-            s_ping->s_packet_settings._payload_size);
+    printf("FT_PING %s (%s): %zu data bytes",
+           s_ping->s_current_target->_target_name,
+           s_ping->s_current_target->_target_ip,
+           s_ping->s_packet_settings._payload_size);
+    if (s_ping->s_settings._verbose)
+        printf(", id 0x%04x = %d", getpid() & 0xFFFF, getpid() & 0xFFFF);
+    printf("\n");
 }
 
 static void quit(FT_PING *s_ping, int status, const char *str) {

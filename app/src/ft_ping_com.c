@@ -54,14 +54,39 @@ static ROUTE build_route(const uint8_t *route_data, const size_t route_len) {
     return route;
 }
 
-static void print_verbose_dump(const uint8_t *dump) {
-    if (dump == NULL)
-        return;
-    const struct iphdr *ip_header = (const struct iphdr *)dump;
-    const struct icmphdr *icmp_header =
-        (const struct icmphdr *)(dump + ip_header->ihl * 4);
+static void print_verbose_dump(const uint8_t *dump, const size_t dump_len) {
+    struct ip ip;
+    struct icmphdr icmp;
 
-    printf("IP Header:\n");
+    if (dump == NULL || dump_len < sizeof(ip))
+        return;
+    memcpy(&ip, dump, sizeof(ip));
+    size_t hlen = (size_t)ip.ip_hl * 4;
+
+    if (ip.ip_hl < 5 || dump_len < hlen + sizeof(icmp))
+        return;
+    memcpy(&icmp, dump + hlen, sizeof(icmp));
+
+    uint16_t len = ntohs(ip.ip_len);
+    uint16_t off = ntohs(ip.ip_off);
+
+    char src[INET_ADDRSTRLEN], dst[INET_ADDRSTRLEN];
+    inet_ntop(AF_INET, &ip.ip_src, src, sizeof(src));
+    inet_ntop(AF_INET, &ip.ip_dst, dst, sizeof(dst));
+
+    printf("IP Hdr Dump:\n ");
+    for (size_t i = 0; i < sizeof(ip); i += 2) // dump brut, mots de 16 bits
+        printf("%02x%02x ", dump[i], dump[i + 1]);
+    printf("\n");
+    printf("Vr HL TOS  Len   ID Flg  off TTL Pro  cks      Src      Dst     "
+           "Data\n");
+    printf(" %1x  %1x  %02x %04x %04x   %1x %04x  %02x  %02x %04x %s  %s ",
+           ip.ip_v, ip.ip_hl, ip.ip_tos, len, ntohs(ip.ip_id), off >> 13,
+           off & IP_OFFMASK, ip.ip_ttl, ip.ip_p, ntohs(ip.ip_sum), src, dst);
+    printf("\n");
+    printf("ICMP: type %u, code %u, size %u, id 0x%04x, seq 0x%04x", icmp.type,
+           icmp.code, (unsigned)(len - hlen), ntohs(icmp.un.echo.id),
+           ntohs(icmp.un.echo.sequence));
 }
 
 static void on_reply(FT_PING *s_ping, const REPLY *reply) {
@@ -85,7 +110,7 @@ static void on_reply(FT_PING *s_ping, const REPLY *reply) {
                inet_ntoa(reply->ttl_exceed_from));
         if (s_ping->s_settings._verbose) {
             printf("\n");
-            print_verbose_dump(reply->dump);
+            print_verbose_dump(reply->dump, sizeof(reply->dump));
         }
     } else {
         printf("%zu bytes from %s: icmp_seq=%u ttl=%u",
@@ -266,7 +291,8 @@ static int handle_root_reply(FT_PING *s_ping, int sockfd) {
         reply.ttl_exceed_from = iph.ip_src;
 
         if (s_ping->s_settings._verbose) {
-            memcpy(&reply.dump, recv_buf + hlen, sizeof(reply.dump));
+            memcpy(&reply.dump, recv_buf + hlen + ICMP_HDR_LEN,
+                   sizeof(reply.dump));
         }
     }
 
