@@ -30,14 +30,11 @@ static inline void seq_clr(uint8_t bitmap[SEQ_BITMAP_SIZE], uint16_t seq) {
     bitmap[bit / 8] &= (uint8_t)~(1u << (bit % 8));
 }
 
-typedef enum PACKET_TYPE { ECHO, TIMESTAMP } PACKET_TYPE;
-
 typedef struct PACKET_SETTING {
 
 #define DEFAULT_TOS 0
 #define DEFAULT_TTL 63
 #define DEFAULT_ROUTE 0 // false
-#define DEFAULT_TYPE 0  // ECHO
 #define DEFAULT_PAYLOAD_SIZE 56
 
 #define MAX_TTL 255
@@ -52,7 +49,6 @@ typedef struct PACKET_SETTING {
 
     bool _route; // Same as PING_SETTING _route
 
-    PACKET_TYPE _icmp_type;
     size_t _payload_size; // max 65399 (from ping inetutils)
     uint8_t _pattern[PATTERN_SIZE];
 } PACKET_SETTING;
@@ -60,10 +56,8 @@ typedef struct PACKET_SETTING {
 typedef struct PING_SETTING {
 
 #define DEFAULT_VERBOSE 0  // false
-#define DEFAULT_QUIET 0    // false
 #define DEFAULT_INTERVAL 1 // second
 #define DEFAULT_COUNT 0    // 0 = infinite
-#define DEFAULT_ROOT 0     // false
 #define DEFAULT_LINGER -1
 #define DEFAULT_TIMEOUT -1
 
@@ -75,7 +69,6 @@ typedef struct PING_SETTING {
     double _interval;
     size_t _count;
 
-    bool _root;
     ssize_t _linger;
     ssize_t _timeout;
 } PING_SETTING;
@@ -128,7 +121,7 @@ void clears_targets(TARGET *targets);
 int resolve_dns(FT_PING *s_ping, TARGET *target);
 int dns_loopback(FT_PING *s_ping, TARGET *target);
 
-int create_socket(FT_PING *settings);
+int create_socket(void);
 
 int create_target_packet(FT_PING *s_ping);
 int send_packet(int sockfd, FT_PING *s_ping);

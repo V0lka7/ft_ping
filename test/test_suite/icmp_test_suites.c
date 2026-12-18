@@ -53,40 +53,16 @@ static int timeval_between(const uint8_t *p, const struct timeval *before,
 /* ------------------------------------------------------------------ */
 
 TEST init_null_packet(void) {
-    ASSERT_EQ(-1, init_icmp_packet(NULL, 64, ECHO));
+    ASSERT_EQ(-1, init_icmp_packet(NULL, 64));
     PASS();
 }
 
 TEST init_buffer_too_small(void) {
     reset_buf();
-    ASSERT_EQ(-1, init_icmp_packet(buf, HDR - 1, ECHO));
-    ASSERT_EQ(-1, init_icmp_packet(buf, 0, ECHO));
+    ASSERT_EQ(-1, init_icmp_packet(buf, HDR - 1));
+    ASSERT_EQ(-1, init_icmp_packet(buf, 0));
     /* nothing must have been written */
     ASSERT(all_bytes_equal(buf, sizeof buf, GUARD));
-    PASS();
-}
-
-TEST init_echo_fields(void) {
-    reset_buf();
-    ASSERT_EQ(0, init_icmp_packet(buf, HDR, ECHO));
-
-    struct icmphdr *h = (struct icmphdr *)buf;
-    ASSERT_EQ_FMT((unsigned)ICMP_ECHO, (unsigned)h->type, "%u");
-    ASSERT_EQ_FMT(0u, (unsigned)h->code, "%u");
-    ASSERT_EQ_FMT(0u, (unsigned)h->checksum, "%u");
-    ASSERT_EQ_FMT((unsigned)htons((uint16_t)getpid()), (unsigned)h->un.echo.id,
-                  "%u");
-    ASSERT_EQ_FMT(0u, (unsigned)h->un.echo.sequence, "%u");
-    /* must not write past the header */
-    ASSERT_EQ_FMT((unsigned)GUARD, (unsigned)buf[HDR], "%u");
-    PASS();
-}
-
-TEST init_timestamp_type(void) {
-    reset_buf();
-    ASSERT_EQ(0, init_icmp_packet(buf, HDR + 20, TIMESTAMP));
-    struct icmphdr *h = (struct icmphdr *)buf;
-    ASSERT_EQ_FMT((unsigned)ICMP_TIMESTAMP, (unsigned)h->type, "%u");
     PASS();
 }
 
@@ -206,7 +182,7 @@ TEST data_small_payload_has_no_timestamp(void) {
     /* payload < sizeof(struct timeval): only pattern, no timestamp */
     const size_t payload = TV - 4;
     reset_buf();
-    init_icmp_packet(buf, HDR + payload, ECHO);
+    init_icmp_packet(buf, HDR + payload);
     ASSERT_EQ(0, set_icmp_data(buf, HDR + payload, payload, NULL, 0));
     ASSERT_MEM_EQ("0123456789ab", buf + HDR, payload);
     PASS();
@@ -218,7 +194,7 @@ TEST data_standard_ping_payload_layout(void) {
     const size_t total = HDR + payload;
     struct timeval before, after;
     reset_buf();
-    init_icmp_packet(buf, total, ECHO);
+    init_icmp_packet(buf, total);
 
     gettimeofday(&before, NULL);
     ASSERT_EQ(0, set_icmp_data(buf, total, payload, NULL, 0));
@@ -235,7 +211,7 @@ TEST data_custom_pattern_after_timeval(void) {
     const size_t payload = TV + 5;
     const size_t total = HDR + payload;
     reset_buf();
-    init_icmp_packet(buf, total, ECHO);
+    init_icmp_packet(buf, total);
     ASSERT_EQ(0, set_icmp_data(buf, total, payload, pat, sizeof pat));
     ASSERT_MEM_EQ("\xde\xad\xde\xad\xde", buf + HDR + TV, 5);
     PASS();
@@ -245,7 +221,7 @@ TEST data_checksum_is_stored_and_valid(void) {
     const size_t payload = 56;
     const size_t total = HDR + payload;
     reset_buf();
-    init_icmp_packet(buf, total, ECHO);
+    init_icmp_packet(buf, total);
     ASSERT_EQ(0, set_icmp_data(buf, total, payload, NULL, 0));
 
     struct icmphdr *h = (struct icmphdr *)buf;
@@ -256,7 +232,7 @@ TEST data_checksum_is_stored_and_valid(void) {
 
 TEST data_checksum_header_only(void) {
     reset_buf();
-    init_icmp_packet(buf, HDR, ECHO);
+    init_icmp_packet(buf, HDR);
     ASSERT_EQ(0, set_icmp_data(buf, HDR, 0, NULL, 0));
     ASSERT(checksum_is_valid(buf, HDR));
     PASS();
@@ -266,7 +242,7 @@ TEST data_does_not_touch_bytes_after_payload(void) {
     const size_t payload = 24;
     const size_t total = HDR + payload;
     reset_buf();
-    init_icmp_packet(buf, total + 32, ECHO); /* buffer bigger than packet */
+    init_icmp_packet(buf, total + 32); /* buffer bigger than packet */
     ASSERT_EQ(0, set_icmp_data(buf, total + 32, payload, NULL, 0));
     ASSERT(all_bytes_equal(buf + total, 32, GUARD));
     PASS();
@@ -284,7 +260,7 @@ TEST change_tv_null_packet(void) {
 TEST change_tv_small_payload_is_noop(void) {
     uint8_t copy[HDR + 4];
     reset_buf();
-    init_icmp_packet(buf, sizeof copy, ECHO);
+    init_icmp_packet(buf, sizeof copy);
     memcpy(copy, buf, sizeof copy);
 
     ASSERT_EQ(0, change_icmp_timeval(buf, sizeof copy, 4));
@@ -297,7 +273,7 @@ TEST change_tv_updates_time_and_checksum(void) {
     const size_t total = HDR + payload;
     struct timeval before, after;
     reset_buf();
-    init_icmp_packet(buf, total, ECHO);
+    init_icmp_packet(buf, total);
     set_icmp_data(buf, total, payload, NULL, 0);
 
     /* force an obviously stale timestamp */
@@ -325,7 +301,7 @@ TEST change_seq_null_or_too_small(void) {
 
 TEST change_seq_sets_field(void) {
     reset_buf();
-    init_icmp_packet(buf, HDR, ECHO);
+    init_icmp_packet(buf, HDR);
     ASSERT_EQ(0, change_icmp_sequence(buf, HDR, 0x1234));
     struct icmphdr *h = (struct icmphdr *)buf;
     ASSERT_EQ_FMT(0x1234u, (unsigned)h->un.echo.sequence, "%u");
@@ -336,7 +312,7 @@ TEST change_seq_updates_checksum(void) {
     const size_t payload = 56;
     const size_t total = HDR + payload;
     reset_buf();
-    init_icmp_packet(buf, total, ECHO);
+    init_icmp_packet(buf, total);
     set_icmp_data(buf, total, payload, NULL, 0);
 
     ASSERT_EQ(0, change_icmp_sequence(buf, total, 7));
@@ -411,8 +387,6 @@ TEST checksum_verifies_to_zero_once_inserted(void) {
 SUITE(icmp_suite) {
     RUN_TEST(init_null_packet);
     RUN_TEST(init_buffer_too_small);
-    RUN_TEST(init_echo_fields);
-    RUN_TEST(init_timestamp_type);
 
     RUN_TEST(timeval_len_too_small);
     RUN_TEST(timeval_writes_current_time);

@@ -6,9 +6,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "ft_ip.h"
+
 #define ICMP_HDR_LEN 8
 // 8 bytes of the original Data Datagram RFC 792 parameter problem message
-#define ICMP_MAX_HDR_LEN ICMP_HDR_LEN + 8 // => 16 Bytes
+#define ICMP_MAX_HDR_LEN ICMP_HDR_LEN + IP_MAX_HDR_LEN + 8
 
 #define DEFAULT_PATTERN "0123456789abcdef"
 #define DEFAULT_PATTERN_LEN 16
@@ -16,8 +18,7 @@
 
 enum PACKET_TYPE;
 
-int init_icmp_packet(uint8_t *packet, const size_t pack_len,
-                     const enum PACKET_TYPE type);
+int init_icmp_packet(uint8_t *packet, const size_t pack_len);
 
 int set_icmp_data(uint8_t *packet, const size_t pack_len,
                   const size_t payload_len, const uint8_t *pattern,

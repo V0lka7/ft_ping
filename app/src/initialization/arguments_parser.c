@@ -17,14 +17,9 @@ const char *argp_program_bug_address = "<jduval@student.42angouleme.fr>";
 static const char argp_doc[] =
     "Send ICMP ECHO_REQUEST packets to network hosts.";
 
-enum { ECHO_OPT = 128, TIMESTAMP_OPT, TTL_OPT, USAGE_OPT };
+enum { TTL_OPT = 128, USAGE_OPT };
 
 static struct argp_option options_icmp_control[] = {
-    {0, 0, 0, 0, "Options controlling ICMP request types:", 1},
-    {"echo", ECHO_OPT, 0, 0, "send ICMP_ECHO packets (default)", 1},
-    {"timestamp", TIMESTAMP_OPT, 0, 0, "send ICMP_TIMESTAMP packets", 1},
-    {"type", 't', "TYPE", 0, "send TYPE packets (echo and timestamp only)", 1},
-
     {0, 0, 0, 0, "Options valid for all request types:", 2},
     {"count", 'c', "NUMBER", 0, "stop after sending NUMBER packets", 2},
     {"interval", 'i', "NUMBER", 0,
@@ -38,7 +33,6 @@ static struct argp_option options_icmp_control[] = {
     {0, 0, 0, 0, "Options valid for --echo requests:", 3},
     {"pattern", 'p', "PATTERN", 0, "fill ICMP packet with given pattern (hex)",
      3},
-    {"quiet", 'q', 0, 0, "quiet output", 3},
     {"route", 'R', 0, 0, "record route", 3},
     {"size", 's', "NUMBER", 0, "send NUMBER data octets", 3},
 
@@ -64,40 +58,13 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
     FT_PING *s_ping = (FT_PING *)state->input;
 
     switch (key) {
-    case ECHO_OPT:
-        s_ping->s_packet_settings._icmp_type = ECHO;
-        break;
-    case TIMESTAMP_OPT:
-        s_ping->s_packet_settings._icmp_type = TIMESTAMP;
-        break;
-    case 't': {
-        if (strcmp(arg, "echo") == 0)
-            s_ping->s_packet_settings._icmp_type = ECHO;
-        else if (strcmp(arg, "timestamp") == 0)
-            s_ping->s_packet_settings._icmp_type = TIMESTAMP;
-        else {
-            argp_error(state, "Unsupported packet type: %s", arg);
-            error = -1;
-        }
-        break;
-    }
-
     case 'c':
         s_ping->s_settings._count = (size_t)parse_number(state, arg, ULONG_MAX);
         break;
     case 'i': {
         double val = parse_double(state, arg, -DBL_MAX, DBL_MAX);
 
-        // root has no limit and negative values are converted to positive
-        if (s_ping->s_settings._root) {
-            val = fabs(val);
-        } else if (val <= 0.1) {
-            // non-root users cannot set interval lower than 0.1s
-            argp_error(state, "option value too small: %s", arg);
-            error = -1;
-        }
-
-        // s_ping->s_settings._interval = val;
+        val = fabs(val);
         s_ping->s_settings._interval = (double)(size_t)(val * 1000.0) / 1000.0;
         break;
     }
@@ -122,9 +89,6 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
 
     case 'p':
         parse_pattern(s_ping, state, arg);
-        break;
-    case 'q':
-        s_ping->s_settings._quiet = true;
         break;
     case 'R':
         s_ping->s_settings._route = true;

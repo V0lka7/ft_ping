@@ -15,7 +15,6 @@ static void setup(void *data) {
     s_ping = malloc(sizeof(FT_PING));
 
     s_ping->s_settings._verbose = DEFAULT_VERBOSE;
-    s_ping->s_settings._quiet = DEFAULT_QUIET;
     s_ping->s_settings._route = DEFAULT_ROUTE;
     s_ping->s_settings._interval = DEFAULT_INTERVAL;
     s_ping->s_settings._count = DEFAULT_COUNT;
@@ -23,12 +22,10 @@ static void setup(void *data) {
     s_ping->s_packet_settings._tos = DEFAULT_TOS;
     s_ping->s_packet_settings._ttl = DEFAULT_TTL;
     s_ping->s_packet_settings._route = DEFAULT_ROUTE;
-    s_ping->s_packet_settings._icmp_type = DEFAULT_TYPE;
     s_ping->s_packet_settings._payload_size = DEFAULT_PAYLOAD_SIZE;
 
     bzero(&(s_ping->s_packet_settings._pattern), PATTERN_SIZE);
 
-    s_ping->s_settings._root = geteuid() == 0;
     s_ping->s_settings._linger = DEFAULT_LINGER;
     s_ping->s_settings._timeout = DEFAULT_TIMEOUT;
 
@@ -59,14 +56,12 @@ TEST test_defaults_untouched(void) {
 
     ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
     ASSERT_EQ(DEFAULT_VERBOSE, s_ping->s_settings._verbose);
-    ASSERT_EQ(DEFAULT_QUIET, s_ping->s_settings._quiet);
     ASSERT_EQ(DEFAULT_ROUTE, s_ping->s_settings._route);
     ASSERT_EQ(DEFAULT_INTERVAL, s_ping->s_settings._interval);
     ASSERT_EQ(DEFAULT_COUNT, s_ping->s_settings._count);
     ASSERT_EQ(DEFAULT_TOS, s_ping->s_packet_settings._tos);
     ASSERT_EQ(DEFAULT_TTL, s_ping->s_packet_settings._ttl);
     ASSERT_EQ(DEFAULT_ROUTE, s_ping->s_packet_settings._route);
-    ASSERT_EQ(ECHO, s_ping->s_packet_settings._icmp_type);
     ASSERT_EQ(DEFAULT_PAYLOAD_SIZE, s_ping->s_packet_settings._payload_size);
     ASSERT_EQ(DEFAULT_LINGER, s_ping->s_settings._linger);
     ASSERT_EQ(DEFAULT_TIMEOUT, s_ping->s_settings._timeout);
@@ -182,136 +177,6 @@ TEST test__target_name_truncated(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Test type                                                          */
-/* ------------------------------------------------------------------ */
-
-TEST test_echo_mispelled_but_ok(void) {
-    char *argv[] = {"ft_ping", "--ech", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    PASS();
-}
-
-TEST test_echo_mispelled_2(void) {
-    char *argv[] = {"ft_ping", "--echoo", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_NEQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    PASS();
-}
-
-TEST test_echo_type(void) {
-    char *argv[] = {"ft_ping", "--echo", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    ASSERT_EQ(ECHO, s_ping->s_packet_settings._icmp_type);
-    PASS();
-}
-
-TEST test_timestamp_mispelled_but_ok(void) {
-    char *argv[] = {"ft_ping", "--timesta", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    PASS();
-}
-
-TEST test_timestamp_mispelled_2(void) {
-    char *argv[] = {"ft_ping", "--timestampp", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_NEQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    PASS();
-}
-
-TEST test_timestamp_type(void) {
-    char *argv[] = {"ft_ping", "--timestamp", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    ASSERT_EQ(TIMESTAMP, s_ping->s_packet_settings._icmp_type);
-    PASS();
-}
-
-TEST test_multiple_type_cmd_1(void) {
-    char *argv[] = {"ft_ping", "--timestamp", "--echo", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    ASSERT_EQ(ECHO, s_ping->s_packet_settings._icmp_type);
-    PASS();
-}
-
-TEST test_multiple_type_cmd_2(void) {
-    char *argv[] = {"ft_ping",     "--timestamp", "--echo",
-                    "--timestamp", "test.com",    NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    ASSERT_EQ(TIMESTAMP, s_ping->s_packet_settings._icmp_type);
-    PASS();
-}
-
-TEST test_type_arg_unhandled(void) {
-    char *argv[] = {"ft_ping", "-t", "unhandled", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(-1, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    PASS();
-}
-
-TEST test_type_arg_empty(void) {
-    char *argv[] = {"ft_ping", "-t", "", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_NEQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    PASS();
-}
-
-TEST test_type_arg_echo(void) {
-    char *argv[] = {"ft_ping", "-t", "echo", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    int ret = argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping);
-    ASSERT_EQ(0, ret);
-
-    // ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    ASSERT_EQ(ECHO, s_ping->s_packet_settings._icmp_type);
-    PASS();
-}
-
-TEST test_type_arg_timestamp(void) {
-    char *argv[] = {"ft_ping", "-t", "timestamp", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    ASSERT_EQ(TIMESTAMP, s_ping->s_packet_settings._icmp_type);
-    PASS();
-}
-
-TEST test_type__multi_args_valid_1(void) {
-    char *argv[] = {"ft_ping", "-t",       "timestamp", "-t",
-                    "echo",    "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    ASSERT_EQ(ECHO, s_ping->s_packet_settings._icmp_type);
-    PASS();
-}
-
-TEST test_type__multi_args_valid_2(void) {
-    char *argv[] = {"ft_ping", "-t",        "timestamp", "-t", "echo",
-                    "-t",      "timestamp", "test.com",  NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    ASSERT_EQ(TIMESTAMP, s_ping->s_packet_settings._icmp_type);
-    PASS();
-}
-
-/* ------------------------------------------------------------------ */
 /* Test count                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -400,11 +265,8 @@ TEST test_interval_complete_cmd_empty(void) {
     char *argv[] = {"ft_ping", "--interval", "", "test.com", NULL};
     int argc = tab_len(argv);
 
-    if (s_ping->s_settings._root) {
-        ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    } else {
-        ASSERT_NEQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    }
+    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
+
     PASS();
 }
 
@@ -445,12 +307,9 @@ TEST test_interval_valid_number_2(void) {
     char *argv[] = {"ft_ping", "--interval", "-20", "test.com", NULL};
     int argc = tab_len(argv);
 
-    if (s_ping->s_settings._root) {
-        ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-        ASSERT_EQ((double)fabs(-20.0), s_ping->s_settings._interval);
-    } else {
-        ASSERT_NEQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    }
+    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
+    ASSERT_EQ((double)fabs(-20.0), s_ping->s_settings._interval);
+
     PASS();
 }
 
@@ -458,12 +317,8 @@ TEST test_interval_valid_number_3(void) {
     char *argv[] = {"ft_ping", "-i", "-20", "test.com", NULL};
     int argc = tab_len(argv);
 
-    if (s_ping->s_settings._root) {
-        ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-        ASSERT_EQ((double)fabs(-20.0), s_ping->s_settings._interval);
-    } else {
-        ASSERT_NEQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    }
+    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
+    ASSERT_EQ((double)fabs(-20.0), s_ping->s_settings._interval);
     PASS();
 }
 
@@ -814,45 +669,6 @@ TEST test_linger_valid_int_max(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Quiet                                                               */
-/* ------------------------------------------------------------------ */
-
-TEST test_quiet_short(void) {
-    char *argv[] = {"ft_ping", "-q", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    ASSERT_EQ(true, s_ping->s_settings._quiet);
-    PASS();
-}
-
-TEST test_quiet_long(void) {
-    char *argv[] = {"ft_ping", "--quiet", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    ASSERT_EQ(true, s_ping->s_settings._quiet);
-    PASS();
-}
-
-TEST test_quiet_long_mispelled_but_ok(void) {
-    char *argv[] = {"ft_ping", "--qui", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    ASSERT_EQ(true, s_ping->s_settings._quiet);
-    PASS();
-}
-
-TEST test_quiet_mispelled_2(void) {
-    char *argv[] = {"ft_ping", "--quietly", "test.com", NULL};
-    int argc = tab_len(argv);
-
-    ASSERT_NEQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
-    PASS();
-}
-
-/* ------------------------------------------------------------------ */
 /* Route                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -1044,10 +860,9 @@ TEST test_pattern_too_long_is_truncated(void) {
 /* ------------------------------------------------------------------ */
 
 TEST test_combined_options_valid(void) {
-    char *argv[] = {"ft_ping", "-c", "3",           "-i",       "2",  "-s",
-                    "100",     "-v", "-q",          "--ttl",    "42", "-T",
-                    "8",       "-w", "30",          "-W",       "5",  "-R",
-                    "-p",      "ff", "--timestamp", "test.com", NULL};
+    char *argv[] = {"ft_ping", "-c",    "3",  "-i", "2",  "-s",       "100",
+                    "-v",      "--ttl", "42", "-T", "8",  "-w",       "30",
+                    "-W",      "5",     "-R", "-p", "ff", "test.com", NULL};
     int argc = tab_len(argv);
 
     ASSERT_EQ(0, argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, s_ping));
@@ -1055,7 +870,6 @@ TEST test_combined_options_valid(void) {
     ASSERT_EQ(2, s_ping->s_settings._interval);
     ASSERT_EQ(100, s_ping->s_packet_settings._payload_size);
     ASSERT_EQ(true, s_ping->s_settings._verbose);
-    ASSERT_EQ(true, s_ping->s_settings._quiet);
     ASSERT_EQ(42, s_ping->s_packet_settings._ttl);
     ASSERT_EQ(8, s_ping->s_packet_settings._tos);
     ASSERT_EQ(30, s_ping->s_settings._timeout);
@@ -1063,7 +877,6 @@ TEST test_combined_options_valid(void) {
     ASSERT_EQ(true, s_ping->s_settings._route);
     ASSERT_EQ(true, s_ping->s_packet_settings._route);
     ASSERT_STR_EQ("ff", (char *)s_ping->s_packet_settings._pattern);
-    ASSERT_EQ(TIMESTAMP, s_ping->s_packet_settings._icmp_type);
     ASSERT(s_ping->s_targets != NULL);
     ASSERT_STR_EQ("test.com", s_ping->s_targets->_target_name);
     PASS();
@@ -1093,23 +906,6 @@ SUITE(arguments_parser_suite) {
     RUN_TEST(test_target_multiple);
     RUN_TEST(test_target_option_after_host);
     RUN_TEST(test__target_name_truncated);
-
-    // Type tests
-    RUN_TEST(test_echo_type);
-    RUN_TEST(test_echo_mispelled_but_ok);
-    RUN_TEST(test_echo_mispelled_2);
-    RUN_TEST(test_echo_type);
-    RUN_TEST(test_timestamp_mispelled_but_ok);
-    RUN_TEST(test_timestamp_mispelled_2);
-    RUN_TEST(test_timestamp_type);
-    RUN_TEST(test_multiple_type_cmd_1);
-    RUN_TEST(test_multiple_type_cmd_2);
-    RUN_TEST(test_type_arg_unhandled);
-    RUN_TEST(test_type_arg_empty);
-    RUN_TEST(test_type_arg_echo);
-    RUN_TEST(test_type_arg_timestamp);
-    RUN_TEST(test_type__multi_args_valid_1);
-    RUN_TEST(test_type__multi_args_valid_2);
 
     // count tests
     RUN_TEST(test_count_complete_cmd_empty);
@@ -1179,12 +975,6 @@ SUITE(arguments_parser_suite) {
     RUN_TEST(test_linger_valid_1);
     RUN_TEST(test_linger_valid_2);
     RUN_TEST(test_linger_valid_int_max);
-
-    // quiet tests
-    RUN_TEST(test_quiet_short);
-    RUN_TEST(test_quiet_long);
-    RUN_TEST(test_quiet_long_mispelled_but_ok);
-    RUN_TEST(test_quiet_mispelled_2);
 
     // route tests
     RUN_TEST(test_route_short);

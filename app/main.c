@@ -59,17 +59,14 @@ static void init_target(FT_PING *s_ping);
 int main(int argc, char **argv) {
     FT_PING s_ping = {
         .s_settings = {._verbose = DEFAULT_VERBOSE,
-                       ._quiet = DEFAULT_QUIET,
                        ._route = DEFAULT_ROUTE,
                        ._interval = DEFAULT_INTERVAL,
                        ._count = DEFAULT_COUNT,
-                       ._root = DEFAULT_ROOT,
                        ._linger = DEFAULT_LINGER,
                        ._timeout = DEFAULT_TIMEOUT},
         .s_packet_settings = {._tos = DEFAULT_TOS,
                               ._ttl = DEFAULT_TTL,
                               ._route = DEFAULT_ROUTE,
-                              ._icmp_type = DEFAULT_TYPE,
                               ._payload_size = DEFAULT_PAYLOAD_SIZE,
                               ._pattern = {0}},
         .s_targets = NULL,
@@ -77,7 +74,10 @@ int main(int argc, char **argv) {
         ._received = {0},
     };
 
-    s_ping.s_settings._root = geteuid() == 0;
+    if (geteuid() != 0) {
+        fprintf(stderr, "ft_ping: You must be root to use this program.\n");
+        return 1;
+    }
 
     if (argp_parse(&g_argp, argc, argv, ARGP_NO_EXIT, 0, &s_ping) != 0) {
         return 1;
@@ -87,7 +87,7 @@ int main(int argc, char **argv) {
     }
 
     /* Initialize socket file descriptor, first to drop the root privileges */
-    fd_list[FD_SOCKET] = create_socket(&s_ping);
+    fd_list[FD_SOCKET] = create_socket();
     if (fd_list[FD_SOCKET] == -1)
         quit(&s_ping, 1, "create_socket");
 

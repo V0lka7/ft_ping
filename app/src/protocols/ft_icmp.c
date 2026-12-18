@@ -1,5 +1,4 @@
 #include "ft_icmp.h"
-#include "ft_ping.h"
 #include "utils.h"
 
 #include <bits/types/struct_timeval.h>
@@ -12,15 +11,13 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-int init_icmp_packet(uint8_t *packet, const size_t pack_len,
-                     const PACKET_TYPE type) {
+int init_icmp_packet(uint8_t *packet, const size_t pack_len) {
     if (packet == NULL || pack_len < sizeof(struct icmphdr))
         return -1;
 
     struct icmphdr *icmp_hdr = (struct icmphdr *)packet;
 
-    icmp_hdr->type =
-        type == ECHO ? (uint8_t)ICMP_ECHO : (uint8_t)ICMP_TIMESTAMP;
+    icmp_hdr->type = (uint8_t)8; // ICMP_ECHO
     icmp_hdr->code = (uint8_t)0;
     icmp_hdr->checksum = 0;
     icmp_hdr->un.echo.id = htons(getpid());

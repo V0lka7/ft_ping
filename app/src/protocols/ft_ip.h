@@ -47,23 +47,6 @@
 #define IP_ERR_MALFORMED -1
 #define IP_ERR_CHECKSUM -2
 
-struct ip_info {
-    uint8_t version;
-    uint8_t hdr_len; // in bytes (ihl * 4)
-    uint8_t tos;
-    uint8_t ttl;
-    uint8_t protocol;
-    uint16_t total_len; // host byte order
-    uint16_t id;        // host byte order
-    uint16_t frag_off;  // host byte order (flags + offset)
-    struct in_addr src;
-    struct in_addr dst;
-    const uint8_t *opts;
-    size_t opts_len;
-    const uint8_t *payload;
-    size_t payload_len;
-};
-
 int create_ip_header(uint8_t *packet, const size_t packet_len,
                      const size_t data_len, const uint8_t tos,
                      const uint8_t ttl, const uint8_t protocol,
@@ -72,10 +55,5 @@ int create_ip_header(uint8_t *packet, const size_t packet_len,
 
 size_t ip_build_rr_option(uint8_t *opt, const size_t opt_size,
                           const struct in_addr src);
-
-int ip_parse(const uint8_t *packet, const size_t len, struct ip_info *info);
-
-size_t ip_get_rr_addrs(const struct ip_info *info, struct in_addr *addrs,
-                       const size_t max);
 
 #endif

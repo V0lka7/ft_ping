@@ -64,14 +64,14 @@ int dns_loopback(FT_PING *s_ping, TARGET *target) {
     return -1;
 }
 
-static int get_host_ip(struct in_addr *src, const bool root) {
+static int get_host_ip(struct in_addr *src) {
     char hostname[256];
     struct addrinfo hints;
     struct addrinfo *result, *rp;
 
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_INET;
-    hints.ai_socktype = root ? SOCK_RAW : SOCK_DGRAM;
+    hints.ai_socktype = SOCK_RAW;
     hints.ai_flags = AI_PASSIVE;
     hints.ai_protocol = IPPROTO_ICMP;
 
@@ -96,136 +96,48 @@ static int get_host_ip(struct in_addr *src, const bool root) {
     return -1;
 }
 
-int create_socket(FT_PING *s_ping) {
+int create_socket(void) {
     int sockfd;
     int broadcast = 1;
 
-    if (!s_ping->s_settings._root) {
-        sockfd = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, IPPROTO_ICMP);
-        if (sockfd < 0) {
-            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-            return -1;
-        }
-        if (setsockopt(sockfd, SOL_SOCKET, SO_BROADCAST, &broadcast,
-                       sizeof(broadcast)) == -1) {
-            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-            close(sockfd);
-            return -1;
-        }
+    sockfd = socket(AF_INET, SOCK_RAW | SOCK_NONBLOCK, IPPROTO_ICMP);
 
-        if (s_ping->s_packet_settings._tos != DEFAULT_TOS) {
-            if (setsockopt(sockfd, IPPROTO_IP, IP_TOS,
-                           &s_ping->s_packet_settings._tos,
-                           sizeof(s_ping->s_packet_settings._tos)) == -1) {
-                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-                close(sockfd);
-                return -1;
-            }
-
-            bool rcv_tos = true;
-            if (setsockopt(sockfd, IPPROTO_IP, IP_RECVTOS, &rcv_tos,
-                           sizeof(rcv_tos)) == -1) {
-                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-                close(sockfd);
-                return -1;
-            }
-        }
-        if (s_ping->s_packet_settings._ttl != DEFAULT_TTL) {
-            if (setsockopt(sockfd, IPPROTO_IP, IP_TTL,
-                           &s_ping->s_packet_settings._ttl,
-                           sizeof(s_ping->s_packet_settings._ttl)) == -1) {
-                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-                close(sockfd);
-                return -1;
-            }
-            bool recv_ttl = true;
-            if (setsockopt(sockfd, IPPROTO_IP, IP_RECVTTL, &recv_ttl,
-                           sizeof(recv_ttl)) == -1) {
-                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-                close(sockfd);
-                return -1;
-            }
-        }
-
-        // Enable receiving error messages
-        bool recv_err = true;
-        if (setsockopt(sockfd, IPPROTO_IP, IP_RECVERR, &recv_err,
-                       sizeof(recv_err)) == -1) {
-            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-            close(sockfd);
-            return -1;
-        }
-
-        if (s_ping->s_settings._route) {
-            struct in_addr src;
-            uint8_t opt[MAX_IPOPTLEN]; /* 40 bytes max */
-            if (get_host_ip(&src, s_ping->s_settings._root) == -1) {
-                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-                return -1;
-            }
-            ssize_t opt_len = ip_build_rr_option(opt, sizeof(opt), src);
-            if (opt_len == -1)
-                return -1;
-
-            if (setsockopt(sockfd, IPPROTO_IP, IP_OPTIONS, opt,
-                           (socklen_t)opt_len) == -1) {
-                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-                return -1;
-            }
-            int one = 1;
-            if (setsockopt(sockfd, IPPROTO_IP, IP_RECVOPTS, &one,
-                           sizeof(one)) == -1) {
-                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-                return -1;
-            }
-        }
-        return sockfd;
-
-    } else {
-        sockfd = socket(AF_INET, SOCK_RAW | SOCK_NONBLOCK, IPPROTO_ICMP);
-
-        if (sockfd < 0) {
-            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-            return -1;
-        }
-
-        // Drop privileges to root user to avoid security issues
-        if (setgid(0) == -1 || setuid(0) == -1) {
-            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-            close(sockfd);
-            return -1;
-        }
-        if (setsockopt(sockfd, SOL_SOCKET, SO_BROADCAST, &broadcast,
-                       sizeof(broadcast)) == -1) {
-            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-            close(sockfd);
-            return -1;
-        }
-        if (setsockopt(sockfd, IPPROTO_IP, IP_HDRINCL, &(int){1},
-                       sizeof(int)) == -1) {
-            fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-            close(sockfd);
-            return -1;
-        }
-
-        return sockfd;
+    if (sockfd < 0) {
+        fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+        return -1;
     }
+
+    // Drop privileges to root user to avoid security issues
+    if (setgid(0) == -1 || setuid(0) == -1) {
+        fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+        close(sockfd);
+        return -1;
+    }
+    if (setsockopt(sockfd, SOL_SOCKET, SO_BROADCAST, &broadcast,
+                   sizeof(broadcast)) == -1) {
+        fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+        close(sockfd);
+        return -1;
+    }
+    if (setsockopt(sockfd, IPPROTO_IP, IP_HDRINCL, &(int){1}, sizeof(int)) ==
+        -1) {
+        fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+        close(sockfd);
+        return -1;
+    }
+
+    return sockfd;
 }
 
 int create_target_packet(FT_PING *s_ping) {
-    if (s_ping->s_settings._root) {
-        s_ping->_ip_header = s_ping->_packet;
-        s_ping->_icmp_header = s_ping->s_settings._route
-                                   ? s_ping->_packet + IP_MAX_HDR_LEN
-                                   : s_ping->_packet + IP_MIN_HDR_LEN;
-    } else {
-        s_ping->_ip_header = NULL;
-        s_ping->_icmp_header = s_ping->_packet;
-    }
+    s_ping->_ip_header = s_ping->_packet;
+    s_ping->_icmp_header = s_ping->s_settings._route
+                               ? s_ping->_packet + IP_MAX_HDR_LEN
+                               : s_ping->_packet + IP_MIN_HDR_LEN;
+
     size_t icmp_buffer_size =
         IP_MAXPACKET - (size_t)(s_ping->_icmp_header - s_ping->_packet);
-    if (init_icmp_packet(s_ping->_icmp_header, icmp_buffer_size,
-                         s_ping->s_packet_settings._icmp_type) == -1) {
+    if (init_icmp_packet(s_ping->_icmp_header, icmp_buffer_size) == -1) {
         return -1;
     }
     if (set_icmp_data(s_ping->_icmp_header, icmp_buffer_size,
@@ -235,37 +147,35 @@ int create_target_packet(FT_PING *s_ping) {
         return -1;
     }
 
-    if (s_ping->s_settings._root) {
-        struct in_addr dest;
-        uint8_t opt[MAX_IPOPTLEN]; /* 40 bytes max */
-        ssize_t opt_len = 0;
+    struct in_addr dest;
+    uint8_t opt[MAX_IPOPTLEN]; /* 40 bytes max */
+    ssize_t opt_len = 0;
 
-        if (inet_pton(AF_INET, s_ping->s_current_target->_target_ip, &dest) !=
-            1) {
+    if (inet_pton(AF_INET, s_ping->s_current_target->_target_ip, &dest) != 1) {
+        fprintf(stderr, "ft_ping: %s\n", strerror(errno));
+        return -1;
+    }
+    if (s_ping->s_settings._route) {
+        struct in_addr src;
+        if (get_host_ip(&src) == -1) {
             fprintf(stderr, "ft_ping: %s\n", strerror(errno));
             return -1;
         }
-        if (s_ping->s_settings._route) {
-            struct in_addr src;
-            if (get_host_ip(&src, s_ping->s_settings._root) == -1) {
-                fprintf(stderr, "ft_ping: %s\n", strerror(errno));
-                return -1;
-            }
-            opt_len = ip_build_rr_option(opt, sizeof(opt), src);
-            if (opt_len == -1) {
-                return -1;
-            }
-        }
-        if (create_ip_header(
-                s_ping->_ip_header,
-                IP_MAXPACKET - (size_t)(s_ping->_ip_header - s_ping->_packet),
-                s_ping->s_packet_settings._payload_size + ICMP_HDR_LEN,
-                s_ping->s_packet_settings._tos, s_ping->s_packet_settings._ttl,
-                IPPROTO_ICMP, dest, s_ping->s_settings._route ? opt : NULL,
-                (size_t)opt_len) == -1) {
+        opt_len = ip_build_rr_option(opt, sizeof(opt), src);
+        if (opt_len == -1) {
             return -1;
         }
     }
+    if (create_ip_header(
+            s_ping->_ip_header,
+            IP_MAXPACKET - (size_t)(s_ping->_ip_header - s_ping->_packet),
+            s_ping->s_packet_settings._payload_size + ICMP_HDR_LEN,
+            s_ping->s_packet_settings._tos, s_ping->s_packet_settings._ttl,
+            IPPROTO_ICMP, dest, s_ping->s_settings._route ? opt : NULL,
+            (size_t)opt_len) == -1) {
+        return -1;
+    }
+
     return 0;
 }
 

@@ -254,7 +254,7 @@ static int parse_icmp(const uint8_t *icmp, size_t len, bool check_id,
     return 0;
 }
 
-static int handle_root_reply(FT_PING *s_ping, int sockfd) {
+int handle_reply(FT_PING *s_ping, int sockfd) {
     struct sockaddr_in from;
     struct iovec iov = {.iov_base = recv_buf, .iov_len = sizeof(recv_buf)};
     struct msghdr msg = {
@@ -301,64 +301,4 @@ static int handle_root_reply(FT_PING *s_ping, int sockfd) {
 
     on_reply(s_ping, &reply);
     return 0;
-}
-
-static int handle_user_reply(FT_PING *s_ping, int sockfd) {
-    struct sockaddr_in from;
-    union {
-        char cmsgbuf[CMSG_SPACE(sizeof(int)) + CMSG_SPACE(sizeof(int)) +
-                     CMSG_SPACE(MAX_IPOPTLEN)];
-        struct cmsghdr align;
-    } u_ctrl;
-    struct iovec iov = {.iov_base = recv_buf, .iov_len = sizeof(recv_buf)};
-    struct msghdr msg = {
-        .msg_name = &from,
-        .msg_namelen = sizeof(from),
-        .msg_iov = &iov,
-        .msg_iovlen = 1,
-        .msg_control = u_ctrl.cmsgbuf,
-        .msg_controllen = sizeof(u_ctrl.cmsgbuf),
-    };
-
-    ssize_t n = recvmsg(sockfd, &msg, 0);
-    if (n < 0)
-        return recv_failed();
-    if (msg.msg_flags & MSG_TRUNC)
-        return 0;
-
-    int ttl = -1;
-    const uint8_t *opts = NULL;
-    size_t opts_len = 0;
-
-    for (struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg); cmsg != NULL;
-         cmsg = CMSG_NXTHDR(&msg, cmsg)) {
-        if (cmsg->cmsg_level != IPPROTO_IP)
-            continue;
-        if (cmsg->cmsg_type == IP_TTL &&
-            cmsg->cmsg_len >= CMSG_LEN(sizeof(int))) {
-            memcpy(&ttl, CMSG_DATA(cmsg), sizeof(ttl));
-        } else if (cmsg->cmsg_type == IP_OPTIONS) {
-            opts = CMSG_DATA(cmsg);
-            opts_len = cmsg->cmsg_len - CMSG_LEN(0);
-        }
-    }
-
-    REPLY reply;
-    memset(&reply, 0, sizeof(reply));
-    if (parse_icmp(recv_buf, (size_t)n, false, &reply) < 0)
-        return 0;
-
-    reply.ttl = ttl < 0 ? 0 : (uint8_t)ttl;
-    reply.from = from.sin_addr;
-    reply.route_len = find_rr_option(opts, opts_len, reply.route);
-
-    on_reply(s_ping, &reply);
-    return 0;
-}
-
-int handle_reply(FT_PING *s_ping, int sockfd) {
-    if (s_ping->s_settings._root)
-        return handle_root_reply(s_ping, sockfd);
-    else
-        return handle_user_reply(s_ping, sockfd);
 }
