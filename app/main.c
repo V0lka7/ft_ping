@@ -113,6 +113,7 @@ int main(int argc, char **argv) {
     }
 
     /* Initialize timeout file descriptor (-w) */
+    // this is the global timer
     if (s_ping.s_settings._timeout > -1) {
         fd_list[FD_TIMEOUT] = start_timerfd(s_ping.s_settings._timeout);
         if (fd_list[FD_TIMEOUT] == -1) {
@@ -122,12 +123,15 @@ int main(int argc, char **argv) {
     }
 
     /* Initialize timeout file descriptor for answer timeout (-W) */
+    // this is the timeout for the last packet sent
     if (s_ping.s_settings._linger > -1) {
         fd_list[FD_ANSWER_TIMEOUT] = start_timerfd(s_ping.s_settings._linger);
         if (fd_list[FD_ANSWER_TIMEOUT] == -1) {
             quit(&s_ping, 1, "start_timerfd");
             return 1;
         }
+        stop_timerfd(fd_list[FD_ANSWER_TIMEOUT]); // stop the timer until the
+                                                  // last packet is sent
     }
 
     struct epoll_event ev, events[FD_COUNT];
@@ -187,7 +191,8 @@ int main(int argc, char **argv) {
             }
 
             case FD_TIMEOUT:
-                /* read() the timerfd, stop after -w seconds */
+                print_statistics(s_ping.s_current_target);
+                v_quit = 0;
                 break;
             case FD_SOCKET:
                 handle_reply(&s_ping, fd_list[FD_SOCKET]);
@@ -197,7 +202,8 @@ int main(int argc, char **argv) {
                 }
                 break;
             case FD_ANSWER_TIMEOUT:
-                /* read() the timerfd, handle the missing reply */
+                print_statistics(s_ping.s_current_target);
+                v_quit = 0;
                 break;
             }
         }
@@ -258,6 +264,7 @@ static void send_next_packet(FT_PING *s_ping) {
             } else {
                 // stop the timerfd to prevent further packet sending
                 stop_timerfd(fd_list[FD_TIMER]);
+                start_timerfd(fd_list[FD_ANSWER_TIMEOUT]);
             }
         }
     }

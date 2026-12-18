@@ -180,9 +180,10 @@ static void on_reply(FT_PING *s_ping, const REPLY *reply) {
                     if (i + 1 < route_count)
                         printf("\n");
                 }
-            }
-            if (dup) {
-                printf("\t (same route)");
+            } else {
+                if (!dup) {
+                    printf("\t (same route)");
+                }
             }
         }
     }
